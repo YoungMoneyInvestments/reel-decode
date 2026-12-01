@@ -79,6 +79,57 @@ def tercile_flags(rows: list[dict], min_age_days: int = 7, now: datetime | None 
         r["tier"] = "unjudged" if x is None else ("winner" if x >= hi else ("loser" if x <= lo else "middle"))
 
 
+VEL_K = 6            # a post's velocity is compared with this many same-account posts closest to it in age
+VEL_MIN = 5          # fewer dated posts in an account = no velocity at all
+VEL_FLOOR_DAYS = 0.25  # a post younger than six hours is treated as six hours old (no divide-by-near-zero)
+
+
+def _ts(value) -> datetime | None:
+    if not value:
+        return None
+    try:
+        ts = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+
+
+def velocity_flags(rows: list[dict], snapshot_at: datetime | None = None, k: int = VEL_K) -> None:
+    """Set r["vpd"] (views per day) and r["x_velocity"] on each row.
+
+    vpd is views divided by the post's age when its views were read (`views_at`, else `snapshot_at`, the
+    file's last import). Views grow fast early and slowly later, so a post is compared only with the k posts of
+    the same account closest to it in age (log scale): x_velocity = vpd / median vpd of those neighbours. A
+    2-day-old post is measured against other young posts, a 2-year-old one against old ones. With one view
+    count per post this is average velocity since posting; `views_history` (two reads a day or more apart)
+    adds r["vpd_recent"], the gain per day between the last two reads."""
+    import math
+    dated = []
+    for r in rows:
+        r["vpd"] = r["x_velocity"] = r["vpd_recent"] = None
+        posted = _ts(r.get("posted_at"))
+        seen = _ts(r.get("views_at")) or snapshot_at
+        if not posted or not seen or not r.get("views"):
+            continue
+        age = max((seen - posted).total_seconds() / 86400, VEL_FLOOR_DAYS)
+        r["vpd"] = round(r["views"] / age, 2)
+        r["_log_age"] = math.log(age)
+        dated.append(r)
+        hist = [(t, v) for t, v in ((_ts(h[0]), h[1]) for h in r.get("views_history") or []) if t and v is not None]
+        if len(hist) >= 2:
+            (t1, v1), (t2, v2) = hist[-2], hist[-1]
+            days = (t2 - t1).total_seconds() / 86400
+            if days >= 1:
+                r["vpd_recent"] = round((v2 - v1) / days, 2)
+    if len(dated) >= VEL_MIN:
+        for r in dated:
+            peers = sorted((p for p in dated if p is not r), key=lambda p: abs(p["_log_age"] - r["_log_age"]))[:k]
+            base = statistics.median(p["vpd"] for p in peers)
+            r["x_velocity"] = round(r["vpd"] / base, 3) if base else None
+    for r in dated:
+        r.pop("_log_age", None)
+
+
 def gap_table(win: list, los: list, tests: list[tuple[str, str, object]], min_hits: int = 3) -> list[dict]:
     """[(dim, value, predicate)] -> rows sorted by absolute gap. Shares in 0..1."""
     out = []

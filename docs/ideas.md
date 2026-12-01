@@ -5,7 +5,7 @@ The loop: find what is working in your space, learn the structure, make somethin
 | Step | Command | Status |
 |---|---|---|
 | List the videos of the creators you study, with real view counts | `collect`, `fetch` | you name the accounts (no automatic "find creators in my niche") |
-| Find the ones that crushed their own normal numbers | `ideas` (uses the same-account, same-year median) | built |
+| Find the ones that crushed their own normal numbers | `ideas` (views per day against the same account's posts of similar age; `--rank median` for the same-year median) | built |
 | Break down why they worked | `transcribe`, `anatomy`, `visual`, `page` | built |
 | Turn each into an idea of yours, not a copy | `ideas` cards, `gate new --lane`, you or an agent write the script | built; the writing is yours or your agent's |
 | Check it is not a copy | `gate check` with `inspired_by` | built |
@@ -22,7 +22,22 @@ reeldecode ideas --min-x 3 --limit 20          # writes ideas.md and ideas.json 
 reeldecode ideas --include-yours               # your own best videos too: "study your winners"
 ```
 
-An idea card is a video at least `--min-x` times its own account's median for the same year, with its **structure**: how it opens, its format and payoff, the order of jobs its sentences do (`HSMMMMY` = hook, setup, method x4, payoff), length, and whether proof comes early. The opener is shown as a reference, with a note not to reuse it.
+An idea card is a video at least `--min-x` times its own account's normal, with its **structure**: how it opens, its format and payoff, the order of jobs its sentences do (`HSMMMMY` = hook, setup, method x4, payoff), length, and whether proof comes early. The opener is shown as a reference, with a note not to reuse it.
+
+### Velocity: how fast a post gains views, against posts of the same age
+
+Lifetime views favour old posts. `ideas` ranks by **velocity** by default:
+
+- `vpd` = views / days since posting, at the time the views were read (`views_at`; files from before it use the file's last import time).
+- `x_velocity` = `vpd` / the median `vpd` of the same account's 6 posts closest in age (log scale). A two-day-old post is judged against the account's other young posts, a two-year-old one against old ones.
+- With one view count per post that is average velocity since posting. Every import also appends `[views_at, views]` to `views_history`. Once a post has two reads a day or more apart, `vpd_recent` is the gain per day between them.
+- Accounts with fewer than 5 dated posts fall back to the same-year median multiple.
+- `--cards-per-account 3` (the default) keeps one big creator from filling the list.
+
+```bash
+reeldecode ideas                      # velocity, at least 3x, 3 cards per account at most
+reeldecode ideas --rank median        # the older same-year median multiple
+```
 
 ## The copy check
 
