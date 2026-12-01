@@ -12,7 +12,7 @@ REF = ("Is cardio killing your gains? Most people run before they lift and burn 
 
 def test_ideas_from_demo_are_outliers_without_scripts_to_reuse():
     data = page.build(Store(Config(), page.demo_dir()), 0, 7, {"demo_creator"})
-    cards = ideas.idea_cards(data, min_x=2, limit=5)
+    cards = ideas.idea_cards(data, min_x=2, limit=5, rank="median", per_account=0)
     assert cards and all(c["x_median"] >= 2 for c in cards)
     assert all(c["account"] != "demo_creator" for c in cards)          # yours are left out by default
     assert [c["x_median"] for c in cards] == sorted((c["x_median"] for c in cards), reverse=True)

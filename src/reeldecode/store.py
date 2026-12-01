@@ -87,12 +87,14 @@ def shortcode_of(url: str) -> str:
 
 def import_csv(cfg: Config, csv_path: Path, handle: str) -> Path:
     """Build or extend reference_<handle>.json from a CSV with columns
-    url, views[, posted_at, caption, likes, comments]. Existing rows keep their decode work."""
+    url, views[, posted_at, caption, likes, comments, views_at]. Existing rows keep their decode work.
+    Each import stamps `views_at` (when the count was read; default now) and appends to `views_history`."""
     h = normalize(handle)
     out = cfg.path(cfg.data) / f"reference_{h}.json"
     payload = load(out) if out.exists() else {"handle": h, "posts": []}
     by_code = {p["shortcode"]: p for p in payload["posts"] if p.get("shortcode")}
     added = updated = 0
+    read_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with csv_path.open(newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
             url = (row.get("url") or "").strip()
@@ -110,6 +112,10 @@ def import_csv(cfg: Config, csv_path: Path, handle: str) -> Path:
             if (row.get("views") or "").strip():
                 rec["views"] = int(float(row["views"].replace(",", "")))
                 rec["views_source"] = "csv"
+                rec["views_at"] = (row.get("views_at") or "").strip() or read_at
+                hist = rec.setdefault("views_history", [])
+                if not hist or hist[-1][1] != rec["views"]:
+                    hist.append([rec["views_at"], rec["views"]])  # one read per change: velocity over time
             for k in ("posted_at", "caption"):
                 if (row.get(k) or "").strip():
                     rec[k] = row[k].strip()

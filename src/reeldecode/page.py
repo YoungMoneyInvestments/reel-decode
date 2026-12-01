@@ -35,6 +35,7 @@ def build(st: Store, per_account: int, min_age_days: int, yours: set[str],
         for r in rows:
             r["dv"] = analysis.derived(r) if r.get("script") else None
         analysis.tercile_flags(rows, min_age_days, now)
+        analysis.velocity_flags(rows, analysis._ts(payload.get("generated_at")) or now or datetime.now(timezone.utc))
         decoded = [r for r in rows if r.get("script")]
         judged = [r for r in rows if r["tier"] != "unjudged"]
         accounts.append({
@@ -51,6 +52,7 @@ def build(st: Store, per_account: int, min_age_days: int, yours: set[str],
                 "a": handle, "sc": r["shortcode"], "url": r.get("url"), "views": r.get("views"),
                 "likes": r.get("likes"), "comments": r.get("comments"), "posted": str(r.get("posted_at") or "")[:10],
                 "age": r.get("age_days"), "tier": r["tier"], "xm": r.get("x_median"),
+                "vpd": r.get("vpd"), "xv": r.get("x_velocity"), "vpd_recent": r.get("vpd_recent"),
                 "status": r.get("script_status") or "not_fetched",
                 "caption": (r.get("caption") or "")[:280],
                 "labels": {d: r.get(f"d_{d}") for d in REEL_CHOICE_DIMS} if sc else None,

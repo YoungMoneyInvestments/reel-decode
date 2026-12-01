@@ -183,7 +183,7 @@ def c_ideas(a) -> int:
         cfg = _cfg(a)
         st, yours, per, min_age = _store(a, cfg), cfg.yours(), _per(a, cfg), cfg.min_age_days
         out = Path(a.out) if a.out else st.data
-    return cmd_ideas(page.build(st, per, min_age, yours), out, a.min_x, a.limit, a.include_yours)
+    return cmd_ideas(page.build(st, per, min_age, yours), out, a.min_x, a.limit, a.include_yours, a.rank, a.cards_per_account)
 
 
 def c_gate(a) -> int:
@@ -309,7 +309,11 @@ def parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=c_page)
 
     p = sub.add_parser("ideas", parents=[common, data], help="idea cards from videos that crushed their account's median")
-    p.add_argument("--min-x", type=float, default=3.0, help="times the account's same-year median (default 3)")
+    p.add_argument("--min-x", type=float, default=3.0,
+                   help="times the account's normal: velocity vs similar-age posts, or same-year median (default 3)")
+    p.add_argument("--rank", choices=["velocity", "median"], default="velocity",
+                   help="velocity: views per day vs the account's posts of similar age (default); median: same-year median")
+    p.add_argument("--cards-per-account", type=int, default=3, help="most cards from one account (0 = no cap)")
     p.add_argument("--limit", type=int, default=20)
     p.add_argument("--include-yours", action="store_true", help="also cards from your own best videos")
     p.add_argument("--demo", action="store_true", help="use the bundled synthetic dataset (offline)")
