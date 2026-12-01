@@ -31,7 +31,8 @@ Lifetime views favour old posts. `ideas` ranks by **velocity** by default:
 - `vpd` = views / days since posting, at the time the views were read (`views_at`; files from before it use the file's last import time).
 - `x_velocity` = `vpd` / the median `vpd` of the same account's 6 posts closest in age (log scale). A two-day-old post is judged against the account's other young posts, a two-year-old one against old ones.
 - With one view count per post that is average velocity since posting. Every import also appends `[views_at, views]` to `views_history`. Once a post has two reads a day or more apart, `vpd_recent` is the gain per day between them.
-- Accounts with fewer than 5 dated posts fall back to the same-year median multiple.
+- Posts younger than 2 days get `vpd` but no `x_velocity`. Their only peers are older and slower per day, so every account's newest post would look like an outlier.
+- Accounts with fewer than 5 posts at least 2 days old fall back to the same-year median multiple.
 - `--cards-per-account 3` (the default) keeps one big creator from filling the list.
 
 ```bash
