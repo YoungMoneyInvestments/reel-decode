@@ -23,6 +23,15 @@ def test_velocity_compares_a_post_with_posts_of_similar_age():
     assert by["fresh_hit"]["views"] < by["o1"]["views"]  # lifetime views alone would have ranked it last
 
 
+def test_posts_younger_than_two_days_get_no_velocity_multiple():
+    # The newest post's only peers are older and slower per day, so it would always look like an outlier.
+    rows = [_post(0.3, 900, "hours_old")] + [_post(d, 3_000, f"p{d}") for d in (3, 4, 5, 6, 7, 8)]
+    analysis.velocity_flags(rows, NOW)
+    by = {r["shortcode"]: r for r in rows}
+    assert by["hours_old"]["vpd"] == 3_000.0 and by["hours_old"]["x_velocity"] is None
+    assert by["p3"]["x_velocity"] is not None
+
+
 def test_velocity_needs_dates_and_enough_posts():
     rows = [_post(2, 100, "a"), _post(3, 100, "b"), {"shortcode": "c", "views": 100}]
     analysis.velocity_flags(rows, NOW)

@@ -82,6 +82,8 @@ def tercile_flags(rows: list[dict], min_age_days: int = 7, now: datetime | None 
 VEL_K = 6            # a post's velocity is compared with this many same-account posts closest to it in age
 VEL_MIN = 5          # fewer dated posts in an account = no velocity at all
 VEL_FLOOR_DAYS = 0.25  # a post younger than six hours is treated as six hours old (no divide-by-near-zero)
+VEL_MIN_AGE_DAYS = 2.0  # younger posts get vpd but no x_velocity: their only peers are older and slower, so the
+                        # newest post of every account would look like an outlier
 
 
 def _ts(value) -> datetime | None:
@@ -121,9 +123,11 @@ def velocity_flags(rows: list[dict], snapshot_at: datetime | None = None, k: int
             days = (t2 - t1).total_seconds() / 86400
             if days >= 1:
                 r["vpd_recent"] = round((v2 - v1) / days, 2)
-    if len(dated) >= VEL_MIN:
-        for r in dated:
-            peers = sorted((p for p in dated if p is not r), key=lambda p: abs(p["_log_age"] - r["_log_age"]))[:k]
+    import math as _m
+    judged = [r for r in dated if r["_log_age"] >= _m.log(VEL_MIN_AGE_DAYS)]
+    if len(judged) >= VEL_MIN:
+        for r in judged:
+            peers = sorted((p for p in judged if p is not r), key=lambda p: abs(p["_log_age"] - r["_log_age"]))[:k]
             base = statistics.median(p["vpd"] for p in peers)
             r["x_velocity"] = round(r["vpd"] / base, 3) if base else None
     for r in dated:
