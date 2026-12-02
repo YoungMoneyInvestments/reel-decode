@@ -14,6 +14,7 @@ from pathlib import Path
 
 import yaml
 
+from .. import openreply
 from ..config import Config
 from . import formula, lanes, originality
 
@@ -132,6 +133,7 @@ def brief_checks(d: dict, cfg: Config | None = None) -> list[str]:
         check(not re.search(r"[–—]", d.get("caption") or ""), "caption contains an em or en dash")
     fails += lanes.lane_checks(d, cfg)
     fails += originality.checks(d, cfg)
+    fails += openreply.keyword_checks(d, cfg)
     return fails
 
 
