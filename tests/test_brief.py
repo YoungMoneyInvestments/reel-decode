@@ -85,6 +85,51 @@ def test_selfish_takeaway_and_branded_tofu_hook_fail_with_configured_brand():
     assert not any("tofu hook" in f for f in brief.brief_checks(d))   # no brand configured: name passes
 
 
+def test_brand_terms_match_whole_words_with_any_spacing():
+    cfg = Config()
+    cfg.brand_terms = ("Pan Club", "PC")
+    d = v2()
+    for hook in ("PanClub found my worst habit.", "pan  club found my worst habit.", "PC found it."):
+        d["script"]["hook"] = hook
+        assert any("tofu hook names the brand" in f for f in brief.brief_checks(d, cfg)), hook
+    for hook in ("My PCR test found it.", "Pancluberry found my worst habit."):   # inside another word: not the brand
+        d["script"]["hook"] = hook
+        assert not any("tofu hook" in f for f in brief.brief_checks(d, cfg)), hook
+
+
+def test_viewer_checks_leave_out_lanes_originality_and_the_keyword(monkeypatch):
+    from reeldecode import openreply
+    from reeldecode.config import Account, Lane
+    monkeypatch.delenv("OPENREPLY_API_KEY", raising=False)
+    openreply.clear_cache()
+    cfg = Config()
+    cfg.accounts = [Account(handle="demo_creator", lanes=[Lane(name="recipes")])]
+    cfg.openreply_url = "https://replies.example.test"
+    d = v2()
+    d["account"] = "demo_creator"
+    d["inspired_by"] = ["demo_ref_without_transcript"]
+    d["funnel"]["stage"] = "mofu"
+    d["script"]["cta"] = {"type": "comment_keyword", "keyword": "PAN", "text": "Comment PAN"}
+    assert brief.viewer_checks(d, cfg) == []
+    full = brief.brief_checks(d, cfg)
+    assert any(f.startswith("lane missing") for f in full)
+    assert any("cannot verify originality" in f for f in full)
+    assert any(f.startswith("keyword: could not check") for f in full)
+    openreply.clear_cache()
+
+
+def test_formula_hint_names_the_configured_read_command():
+    from reeldecode.gate import formula
+    cfg = Config()
+    cfg.read_command = "python3 tools/wrap.py read"
+    d = v2()
+    d["status"] = "scripted"
+    d["spoken_script"] = "What burns garlic? 210 degrees does."
+    assert any("run `python3 tools/wrap.py read E" in f for f in formula.formula_checks(d, cfg))
+    d["script_check"] = {"hash": "stale", "fails": []}
+    assert any("run `python3 tools/wrap.py read` again" in f for f in formula.formula_checks(d, cfg))
+
+
 def test_cta_must_fit_the_stage():
     d = v2()
     d["script"]["cta"]["type"] = "link_in_bio"

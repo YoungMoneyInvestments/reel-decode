@@ -62,8 +62,10 @@ first_max_words = 12
 triple_hook = true             # gate read also checks context, lean and snapback (docs/hooks.md)
 method_max_share = 0.334
 good_openers = ["specific_number", "question"]
-# Your own names, so the brief gate can tell a viewer-first takeaway from a sales line.
+# Your own names, so the brief gate can tell a viewer-first takeaway from a sales line. Each is matched as a
+# whole word; a space in a term matches any spacing or none ("Pan Club" also catches "PanClub").
 brand_terms = []
+# read_command = "reeldecode gate read"   # the command the formula hint names (a wrapper can name its own)
 
 [collect.instagram]
 # Opt-in. Reads the public Reels grid of an account through YOUR OWN signed-in browser profile.
@@ -128,6 +130,7 @@ class Config:
     method_max_share: float = 0.334
     good_openers: tuple[str, ...] = ("specific_number", "question")
     brand_terms: tuple[str, ...] = ()
+    read_command: str = "reeldecode gate read"   # what the formula hint tells you to run for a Jev read
     ig_enabled: bool = False
     ig_profile_dir: str = "~/.reeldecode/browser-profile"
     ig_browser: str = ""
@@ -207,6 +210,7 @@ def load(explicit: str | None = None) -> Config:
     cfg.method_max_share = float(form.get("method_max_share", cfg.method_max_share))
     cfg.good_openers = tuple(form.get("good_openers", cfg.good_openers))
     cfg.brand_terms = tuple(form.get("brand_terms", cfg.brand_terms))
+    cfg.read_command = str(form.get("read_command", cfg.read_command))
     cfg.ig_enabled = bool(ig.get("enabled", False))
     cfg.ig_profile_dir = str(ig.get("profile_dir", cfg.ig_profile_dir))
     cfg.ig_browser = str(ig.get("browser", ""))

@@ -38,8 +38,13 @@ def template() -> dict:
     return yaml.safe_load((resources.files("reeldecode") / "templates" / "brief.yaml").read_text())
 
 
+def _term(t: str) -> str:
+    """A brand term as a whole word or phrase; a space in it matches any spacing or none ("Pan Club" = "PanClub")."""
+    return r"(?<!\w)" + r"\s*".join(re.escape(w) for w in t.split()) + r"(?!\w)"
+
+
 def brand_re(cfg: Config) -> re.Pattern:
-    names = "|".join(re.escape(t) for t in cfg.brand_terms if t.strip())
+    names = "|".join(_term(t) for t in cfg.brand_terms if t.strip())
     return re.compile(rf"{names}|{GENERIC_ASKS}" if names else GENERIC_ASKS, re.IGNORECASE)
 
 
@@ -91,8 +96,15 @@ def score(d: dict) -> tuple[int, list[str]]:
 
 
 def brief_checks(d: dict, cfg: Config | None = None) -> list[str]:
-    """Viewer-first checks: the funnel job, one topic, what a stranger gets, who they would send it
-    to, an ask that fits the stage, and three hooks to test. Returns failures (empty = pass)."""
+    """Viewer-first checks, then lanes, originality and the comment-keyword check. Returns failures (empty = pass)."""
+    cfg = cfg or Config()
+    return (viewer_checks(d, cfg) + lanes.lane_checks(d, cfg) + originality.checks(d, cfg)
+            + openreply.keyword_checks(d, cfg))
+
+
+def viewer_checks(d: dict, cfg: Config | None = None) -> list[str]:
+    """The funnel job, one topic, what a stranger gets, who they would send it to, an ask that fits the
+    stage, and three hooks to test. Tools that wrap the gate call this with their own choice of the rest."""
     cfg = cfg or Config()
     brand = brand_re(cfg)
     s = d.get("script") or {}
@@ -131,9 +143,6 @@ def brief_checks(d: dict, cfg: Config | None = None) -> list[str]:
         check(bool(proof) and all(p.get("source") for p in proof),
               "each quote or claim needs a recorded source (who said it, where, and permission)")
         check(not re.search(r"[–—]", d.get("caption") or ""), "caption contains an em or en dash")
-    fails += lanes.lane_checks(d, cfg)
-    fails += originality.checks(d, cfg)
-    fails += openreply.keyword_checks(d, cfg)
     return fails
 
 

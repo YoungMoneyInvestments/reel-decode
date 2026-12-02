@@ -40,6 +40,9 @@ def fetch_returning(status, body):
 @pytest.fixture(autouse=True)
 def key(monkeypatch):
     monkeypatch.setenv("OPENREPLY_API_KEY", "orp_test_not_a_real_key")
+    openreply.clear_cache()
+    yield
+    openreply.clear_cache()
 
 
 def test_no_openreply_section_changes_nothing():
@@ -63,7 +66,10 @@ def test_next_reel_campaign_answers():
 def test_keyword_live_only_on_another_account_fails():
     c = cfg({"demo_creator": ACCT_A, "demo_other": ACCT_B})
     fails = openreply.keyword_checks(brief_asking(), c, camps=[camp("PAN", acct=ACCT_B)])
-    assert fails and "live on another account" in fails[0]
+    assert fails and "it is live only on @demo_other" in fails[0]
+    unmapped = camp("PAN", acct="acct_demo_c")
+    fails = openreply.keyword_checks(brief_asking(), c, camps=[unmapped])
+    assert fails and "it is live only on another account" in fails[0]
 
 
 def test_unmapped_handle_with_several_accounts_refuses_to_guess():
@@ -146,3 +152,67 @@ def test_config_reads_openreply_section(tmp_path):
     c = config.load(str(p))
     assert c.openreply_url == "https://replies.example.test" and c.openreply_key_env == "OPENREPLY_API_KEY"
     assert c.openreply_accounts == {"demo_creator": "acct_demo_a"}
+
+
+def test_a_gate_run_asks_openreply_once_and_remembers_a_failure():
+    calls = []
+    orig = openreply.campaigns
+
+    def counting(c, fetch=None):
+        calls.append(1)
+        return [camp("PAN")]
+    try:
+        openreply.campaigns = counting
+        for _ in range(3):
+            assert openreply.keyword_checks(brief_asking(), cfg()) == []
+        assert len(calls) == 1
+        openreply.clear_cache()
+
+        def down(c, fetch=None):
+            calls.append(1)
+            raise openreply.OpenReplyUnavailable("OpenReply unreachable at x: ConnectionError")
+        openreply.campaigns = down
+        for _ in range(2):
+            fails = openreply.keyword_checks(brief_asking(), cfg())
+            assert fails and fails[0].startswith("keyword: could not check 'PAN'")
+        assert len(calls) == 2   # the failure was cached, not retried per brief
+    finally:
+        openreply.campaigns = orig
+
+
+def test_state_and_handle_helpers():
+    c = cfg({"demo_creator": ACCT_A})
+    assert openreply.state_of(camp("A")) == "live"
+    assert openreply.state_of(camp("A", any_post=False)) == "active, one post only"
+    assert openreply.state_of(camp("A", active=False)) == "off"
+    assert openreply.handle_of(c, camp("A")) == "demo_creator"
+    assert openreply.handle_of(c, camp("A", acct=ACCT_B)) == ""
+
+
+def test_stdlib_fetch_reads_campaigns_without_requests():
+    import http.server
+    import threading
+
+    seen = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            seen["auth"] = self.headers.get("Authorization")
+            code = 200 if self.headers.get("Authorization") == "Bearer orp_test_not_a_real_key" else 401
+            body = b'{"data": [{"keywords": ["PAN"]}]}' if code == 200 else b'{"error": "no"}'
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{srv.server_port}/api/v1/campaigns"
+        assert openreply._urllib_fetch(url, "orp_test_not_a_real_key") == (200, {"data": [{"keywords": ["PAN"]}]})
+        assert openreply._urllib_fetch(url, "wrong")[0] == 401
+    finally:
+        srv.shutdown()

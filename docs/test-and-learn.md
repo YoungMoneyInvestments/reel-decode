@@ -36,7 +36,7 @@ A starting mix of six top, three middle and one bottom per ten videos works for 
 
 ### Not selfish
 
-Delete your name and the call to action from the script. Is a stranger still better off? Can you name the person they would send it to? If either answer is no, the video is about you, not the viewer. The gate catches the obvious cases (brand names or sales asks in a top-of-funnel hook or in the takeaway; add your names under `[formula] brand_terms`).
+Delete your name and the call to action from the script. Is a stranger still better off? Can you name the person they would send it to? If either answer is no, the video is about you, not the viewer. The gate catches the obvious cases (brand names or sales asks in a top-of-funnel hook or in the takeaway; add your names under `[formula] brand_terms`; each matches as a whole word, and a space in a name matches any spacing or none).
 
 ## 2. Script check
 
