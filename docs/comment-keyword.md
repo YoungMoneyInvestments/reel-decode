@@ -18,6 +18,9 @@ official private-reply API. Then a "Comment WORD" ask cannot reach a phone with 
    OpenReply ignores your own account's comments and sends each person a campaign's DM only once.
 5. **Read it**: `reeldecode campaigns` lists each campaign as live, active on one post only, or off.
 
+A `gate check` over many briefs asks OpenReply once per run. A tool that wraps the gate can call
+`openreply.cached_campaigns`, `state_of` and `handle_of` to compare OpenReply with its own campaign records.
+
 ## Set up
 
 1. Deploy OpenReply (its `docs/setup.md`: your fork, a public HTTPS URL, PostgreSQL, Redis, the worker, and an

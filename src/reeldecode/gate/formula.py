@@ -114,9 +114,9 @@ def formula_findings(d: dict, cfg: Config | None = None) -> list[str]:
             fails.append(f"formula: duration_s {dur} is outside @{acct.handle}'s {span}")
     chk = d.get("script_check") or {}
     if not chk:
-        fails.append(f"formula: no Jev read of the script yet (run `reeldecode gate read {d.get('id', 'E###')}`)")
+        fails.append(f"formula: no Jev read of the script yet (run `{cfg.read_command} {d.get('id', 'E###')}`)")
     elif chk.get("hash") != script_hash(text):
-        fails.append("formula: the script changed since the Jev read; run `reeldecode gate read` again")
+        fails.append(f"formula: the script changed since the Jev read; run `{cfg.read_command}` again")
     else:
         fails += [f"formula (Jev): {f}" for f in chk.get("fails") or []]
     if fails and str(d.get("formula_exception") or "").strip():

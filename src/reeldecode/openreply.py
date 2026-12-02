@@ -35,14 +35,34 @@ def _loopback(host: str) -> bool:
 
 
 def _default_fetch(url: str, key: str) -> tuple[int, object]:
-    import requests
-
+    try:
+        import requests
+    except ImportError:  # the read is one GET: the standard library is enough where requests is not installed
+        return _urllib_fetch(url, key)
     r = requests.get(url, headers={"Authorization": f"Bearer {key}"}, timeout=15)
     try:
         body = r.json()
     except ValueError:
         body = None
     return r.status_code, body
+
+
+def _urllib_fetch(url: str, key: str) -> tuple[int, object]:
+    import json
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310 - scheme checked in campaigns()
+            status, raw = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        status, raw = e.code, e.read()
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        body = None
+    return status, body
 
 
 def campaigns(cfg: Config, fetch=None) -> list[dict]:
@@ -71,6 +91,39 @@ def campaigns(cfg: Config, fetch=None) -> list[dict]:
     return data
 
 
+_CACHE: dict = {}
+
+
+def cached_campaigns(cfg: Config) -> list[dict]:
+    """campaigns(cfg), asked once per process for each OpenReply URL and key, so a gate run over many briefs
+    makes one request. A failure is cached too and raised again: it never turns into "no campaign"."""
+    k = (cfg.openreply_url, cfg.openreply_key_env, os.environ.get(cfg.openreply_key_env, ""))
+    if k not in _CACHE:
+        try:
+            _CACHE[k] = campaigns(cfg)
+        except OpenReplyUnavailable as exc:
+            _CACHE[k] = exc
+    hit = _CACHE[k]
+    if isinstance(hit, OpenReplyUnavailable):
+        raise hit
+    return hit
+
+
+def clear_cache() -> None:
+    _CACHE.clear()
+
+
+def state_of(c: dict) -> str:
+    """"live" (answers any new post or the next reel), "active, one post only", or "off"."""
+    return "live" if answers_new_post(c) else ("active, one post only" if c.get("isActive") else "off")
+
+
+def handle_of(cfg: Config, c: dict) -> str:
+    """The configured handle for a campaign's account, or "" when [openreply.accounts] does not map it."""
+    names = {v: k for k, v in cfg.openreply_accounts.items()}
+    return names.get(c.get("instagramAccountId") or "", "")
+
+
 def answers_new_post(c: dict) -> bool:
     """True when the campaign fires on a post that does not exist yet (any post, or the next reel)."""
     return bool(c.get("isActive")) and bool(c.get("matchAnyPost") or c.get("pendingNextReel"))
@@ -90,8 +143,9 @@ def live_for(cfg: Config, handle: str, keyword: str, camps: list[dict]) -> tuple
         mine = [c for c in hits if c.get("instagramAccountId") == acct]
         if mine:
             return True, ""
+        where = sorted({("@" + handle_of(cfg, c)) if handle_of(cfg, c) else "another account" for c in hits})
         return False, (f"no active OpenReply campaign answers '{kw}' on new posts of @{normalize(handle)}"
-                       + (" (it is live on another account)" if hits else ""))
+                       + (f" (it is live only on {', '.join(where)})" if hits else ""))
     accounts = {c.get("instagramAccountId") for c in camps}
     if len(accounts) > 1:
         return False, (f"OpenReply serves {len(accounts)} accounts and @{normalize(handle)} is not mapped: "
@@ -111,7 +165,7 @@ def keyword_checks(d: dict, cfg: Config, camps: list[dict] | None = None, fetch=
         return []
     kw = str(cta["keyword"]).upper()
     try:
-        camps = camps if camps is not None else campaigns(cfg, fetch)
+        camps = camps if camps is not None else (campaigns(cfg, fetch) if fetch else cached_campaigns(cfg))
     except OpenReplyUnavailable as exc:
         return [f"keyword: could not check '{kw}' with OpenReply: {exc}"]
     # A trial posts on trial.account; its graduation is a new post that passes the gate again.
@@ -126,11 +180,9 @@ def cmd_campaigns(cfg: Config, fetch=None) -> int:
     except OpenReplyUnavailable as exc:
         print(f"could not read OpenReply: {exc}")
         return 1
-    names = {v: k for k, v in cfg.openreply_accounts.items()}
     if not camps:
         print("no campaigns in this workspace")
     for c in camps:
-        state = "live" if answers_new_post(c) else ("active, one post only" if c.get("isActive") else "off")
-        who = "@" + names[c["instagramAccountId"]] if c.get("instagramAccountId") in names else c.get("instagramAccountId", "?")
-        print(f"{state:22} {', '.join(str(k).upper() for k in c.get('keywords') or []):18} {who:24} {c.get('name', '')}")
+        who = "@" + handle_of(cfg, c) if handle_of(cfg, c) else c.get("instagramAccountId", "?")
+        print(f"{state_of(c):22} {', '.join(str(k).upper() for k in c.get('keywords') or []):18} {who:24} {c.get('name', '')}")
     return 0
