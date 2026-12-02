@@ -78,6 +78,7 @@ reeldecode production && reeldecode page --open
 - **Formats.** `reeldecode frames` reads stills from each video; `reeldecode formats` ranks formats, hooks, opening sequences, edit pace, text style and sound design per creator and across creators. See [docs/formats.md](docs/formats.md).
 - **Idea cards.** `reeldecode ideas` turns outliers into structure-only cards with a shot-by-shot breakdown; the gate fails a script that copies its reference. See [docs/ideas.md](docs/ideas.md).
 - **Editing help.** `reeldecode taste` writes pacing rules with timestamps from videos you want to edit like; `reeldecode edit-plan` gives a keep, delete or move verdict for every script line. See [docs/editing.md](docs/editing.md).
+- **Comment-keyword DMs.** End a video on "Comment WORD and I'll send you X" and the gate checks that a live [OpenReply](https://github.com/diwenne/openreply) campaign (MIT, self-hosted comment-to-DM) answers WORD on that account before you film; `reeldecode campaigns` lists what is live. See [docs/comment-keyword.md](docs/comment-keyword.md).
 - **Lanes.** Named content lanes per account (job, funnel stage, format, weekly target, off-limits words); `reeldecode lanes` shows which are behind. See [docs/lanes.md](docs/lanes.md).
 - **The gate and the loop.** `reeldecode gate check` before you film, `reeldecode learn` after you post.
 

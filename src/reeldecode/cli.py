@@ -205,6 +205,11 @@ def c_lanes(a) -> int:
     return lanes.cmd_plan(_cfg(a), a.days, a.strict)
 
 
+def c_campaigns(a) -> int:
+    from . import openreply
+    return openreply.cmd_campaigns(_cfg(a))
+
+
 def c_learn(a) -> int:
     from .learn import loop
     cfg = _cfg(a)
@@ -345,6 +350,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--days", type=int, default=7, help="window to plan, in days (default 7)")
     p.add_argument("--strict", action="store_true", help="exit 1 if any lane is short")
     p.set_defaults(fn=c_lanes)
+
+    p = sub.add_parser("campaigns", parents=[common], help="comment-keyword DM campaigns live in OpenReply (read-only)")
+    p.set_defaults(fn=c_campaigns)
 
     from .learn.loop import FLOAT_METRICS, METRICS
     lp = sub.add_parser("learn", parents=[common], help="log numbers, pull numbers, write LEARNINGS.md")

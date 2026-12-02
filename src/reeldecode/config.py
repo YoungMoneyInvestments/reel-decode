@@ -75,6 +75,16 @@ browser = ""                  # optional path to a Chrome/Chromium binary
 [metrics]
 marks_hours = [24, 72, 168]
 youtube_token = ""            # optional: an OAuth authorized-user token JSON for your channel
+
+# Optional: comment-keyword DMs through a self-hosted OpenReply (https://github.com/diwenne/openreply).
+# With this set, the brief gate fails a "Comment WORD" ask that no live campaign answers, and
+# `reeldecode campaigns` lists what is live. Read-only key from OpenReply's /integrations page, in an env var.
+# See docs/comment-keyword.md.
+# [openreply]
+# url = "https://replies.example.com"
+# key_env = "OPENREPLY_API_KEY"
+# [openreply.accounts]          # handle = OpenReply Instagram account id (needed with more than one account)
+# your_handle = "acct_id_from_openreply"
 '''
 
 
@@ -123,6 +133,9 @@ class Config:
     ig_browser: str = ""
     marks_hours: tuple[int, ...] = (24, 72, 168)
     youtube_token: str = ""
+    openreply_url: str = ""
+    openreply_key_env: str = "OPENREPLY_API_KEY"
+    openreply_accounts: dict[str, str] = field(default_factory=dict)
     source: Path | None = None
 
     # ------------------------------------------------------------ lookups
@@ -199,6 +212,10 @@ def load(explicit: str | None = None) -> Config:
     cfg.ig_browser = str(ig.get("browser", ""))
     cfg.marks_hours = tuple(int(x) for x in met.get("marks_hours", cfg.marks_hours))
     cfg.youtube_token = str(met.get("youtube_token", ""))
+    orp = raw.get("openreply", {})
+    cfg.openreply_url = str(orp.get("url", "")).strip()
+    cfg.openreply_key_env = str(orp.get("key_env", cfg.openreply_key_env))
+    cfg.openreply_accounts = {normalize(k): str(v) for k, v in (orp.get("accounts") or {}).items()}
     for a in raw.get("accounts", []):
         if not a.get("handle"):
             raise ValueError(f"{src}: every [[accounts]] entry needs a handle")
