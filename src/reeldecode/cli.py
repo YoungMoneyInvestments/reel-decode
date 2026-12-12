@@ -143,7 +143,7 @@ def c_formats(a) -> int:
 def c_taste(a) -> int:
     from .taste import cmd_taste
     cfg = _cfg(a)
-    return cmd_taste(a.videos, Path(a.out), Path(a.work), a.model or cfg.whisper_model, a.ours or None)
+    return cmd_taste(a.videos, Path(a.out), Path(a.work), a.model or cfg.whisper_model, a.ours or None, a.scene)
 
 
 def c_edit_plan(a) -> int:
@@ -300,6 +300,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default="tastebook.md")
     p.add_argument("--work", default="taste-work", help="folder for downloads and before/after cut frames")
     p.add_argument("--model", default="", help="Whisper model (default from config)")
+    p.add_argument("--scene", type=float, default=0.3,
+                   help="ffmpeg scene-change score that counts as a cut (default 0.3; 0.1-0.2 for split-screen formats)")
     p.add_argument("--ours", default="", metavar="OURS.mp4",
                    help="your render: measured the same way, tiled under the reference at matching beats, pacing gaps listed")
     p.set_defaults(fn=c_taste)

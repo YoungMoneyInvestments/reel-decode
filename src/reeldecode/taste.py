@@ -108,11 +108,12 @@ NO_CUT = ("no cut detected (one continuous shot, or cuts softer than the scene t
           "check the frames by eye")
 _SHOT = {"average shot (s)": lambda x: x["avg_shot"], "opening hold (s)": lambda x: x["opening_hold"],
          "longest shot (s)": lambda x: x["longest"][1]}
-_ADVICE = {"average shot (s)": ("cut more often", "hold shots longer"),
-           "opening hold (s)": ("cut away from the opening shot sooner", "hold the opening shot longer"),
-           "longest shot (s)": ("break up the longest shot", ""),
-           "cuts per 10 s": ("cut less often", "cut more often"),
-           "words per minute": ("slow the read down", "speak faster or tighten the pauses")}
+_ADVICE = {"average shot (s)": ("ours holds shots longer", "ours cuts sooner"),   # (ours higher, ours lower)
+           "opening hold (s)": ("ours holds the opening shot longer", "ours leaves the opening shot sooner"),
+           "longest shot (s)": ("ours has a longer shot", ""),
+           "cuts per 10 s": ("ours cuts more often", "ours cuts less often"),
+           "words per minute": ("ours speaks faster", "ours speaks slower")}
+LOW_RATE = 1.0       # cuts per 10 s under which a scene-threshold read is likely missing changes inside the frame
 
 
 def pacing_gaps(refs: list[dict], ours: dict) -> list[dict]:
@@ -143,8 +144,7 @@ def pacing_gaps(refs: list[dict], ours: dict) -> list[dict]:
         if r["gap"]:
             higher, lower = _ADVICE[r["metric"]]
             pct = round(100 * (o - ref) / ref) if ref else None
-            r["note"] = (f"ours {'+' if o > ref else ''}{pct}%: " if pct is not None else "") + \
-                (higher if o > ref else lower)
+            r["note"] = (higher if o > ref else lower) + (f" ({'+' if o > ref else ''}{pct}%)" if pct is not None else "")
     return rows
 
 
@@ -157,12 +157,20 @@ def beat_times(ref_dur: float, ours_dur: float) -> list[tuple[str, float, float]
     return beats
 
 
-def _ours_section(ours: dict, gaps: list[dict], tile: str | None, tiled_against: str | None,
+def _ours_section(refs: list[dict], ours: dict, gaps: list[dict], tile: str | None, tiled_against: str | None,
                   beats: list[tuple[str, float, float]] | None) -> list[str]:
+    scene = ours.get("scene", SCENE)
     lines = ["## Our cut against the references", "",
              f"Our render ({ours.get('url') or ours['name']}) measured the same way as the references: same scene "
-             f"threshold, same transcript. It is not part of the rules above. A measure more than {round(GAP * 100)}% "
-             "off the reference median is a gap.", "",
+             f"threshold ({scene}), same transcript. It is not part of the rules above. A measure more than "
+             f"{round(GAP * 100)}% off the reference median is a gap.", ""]
+    low = [s["name"] for s in [*refs, ours] if s["pacing"]["cuts_per_10s"] < LOW_RATE]
+    if low:
+        lines += [f"Read the shot rows with care: {', '.join(low)} measured under 1 cut per 10 s at scene {scene}. "
+                  "In split-screen or layered formats a change inside one panel (a new card under a static webcam) "
+                  "moves too little of the frame to count as a cut. Check the beat sheet, and rerun with a lower "
+                  "--scene (0.1 to 0.2) before trusting average shot, opening hold or cuts per 10 s.", ""]
+    lines += [
              "| measure | references (median) | ours | gap |", "|---|---|---|---|"]
     lines += [f"| {r['metric']} | {_fmt(r['ref'])} | {_fmt(r['ours'])} | {'GAP: ' if r['gap'] else ''}{r['note']} |"
               for r in gaps]
@@ -233,7 +241,8 @@ def build_tastebook(stats: list[dict], ours: dict | None = None, gaps: list[dict
               "`zoom on the punchline: <video> 0:23.4`. An unverified rule is worse than none.", "",
               ""]
     if ours is not None:
-        lines += _ours_section(ours, gaps if gaps is not None else pacing_gaps(stats, ours), tile, tiled_against, beats)
+        lines += _ours_section(stats, ours, gaps if gaps is not None else pacing_gaps(stats, ours), tile, tiled_against,
+                               beats)
         lines.append("")
     lines += ["## Per-video log", ""]
     for s in stats:
@@ -320,12 +329,12 @@ def transcribe_sentences(path: Path, model_name: str = "small.en") -> list[dict]
     return sentences_from_words(words)
 
 
-def measure(path: Path, name: str, url: str, work: Path, model_name: str) -> dict:
+def measure(path: Path, name: str, url: str, work: Path, model_name: str, scene: float = SCENE) -> dict:
     dur = duration_of(path)
-    cuts = detect_cuts(path)
+    cuts = detect_cuts(path, scene)
     n = save_frames(path, cuts, work / "frames" / name)
     sents = transcribe_sentences(path, model_name)
-    st = {"name": name, "url": url, "pacing": pacing(cuts, dur)}
+    st = {"name": name, "url": url, "scene": scene, "pacing": pacing(cuts, dur)}
     if sents:
         st["speech"] = {**cuts_on_speech(cuts, sents), **speech_rate(sents, dur)}
     wpm = (st.get("speech") or {}).get("wpm")
@@ -334,7 +343,8 @@ def measure(path: Path, name: str, url: str, work: Path, model_name: str) -> dic
     return st
 
 
-def cmd_taste(urls: list[str], out: Path, work: Path, model_name: str = "small.en", ours: str | None = None) -> int:
+def cmd_taste(urls: list[str], out: Path, work: Path, model_name: str = "small.en", ours: str | None = None,
+              scene: float = SCENE) -> int:
     if not 1 <= len(urls) <= 8:
         print("[taste] give 3 to 5 reference videos (1 to 8 accepted)", file=sys.stderr)
         return 2
@@ -346,12 +356,12 @@ def cmd_taste(urls: list[str], out: Path, work: Path, model_name: str = "small.e
     for i, src in enumerate(urls, 1):
         name = f"ref{i}"
         path = Path(src) if Path(src).exists() else download(src, work / "video", name)
-        stats.append(measure(path, name, src if "://" in src else "", work, model_name))
+        stats.append(measure(path, name, src if "://" in src else "", work, model_name, scene))
         paths.append(path)
     extra: dict = {}
     if ours:
         opath = Path(ours) if Path(ours).exists() else download(ours, work / "video", "ours")
-        ost = measure(opath, "ours", ours if "://" in ours else opath.name, work, model_name)
+        ost = measure(opath, "ours", ours if "://" in ours else opath.name, work, model_name, scene)
         gaps = pacing_gaps(stats, ost)
         k = min(range(len(stats)), key=lambda j: abs(stats[j]["pacing"]["duration"] - ost["pacing"]["duration"]))
         beats = beat_times(stats[k]["pacing"]["duration"], ost["pacing"]["duration"])
