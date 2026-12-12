@@ -182,3 +182,22 @@ def test_tile_beats_puts_reference_row_over_our_row(tmp_path):
                         "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True)
     w, h = (int(x) for x in r.stdout.strip().split(","))
     assert (w, h) == (taste.TILE_W * len(beats), taste.TILE_H * 2)
+
+
+def test_gap_notes_describe_ours_and_low_cut_rates_carry_a_scene_caveat():
+    refs = [_ref("ref1", [14.2, 16.2], 51.5)]                 # 0.39 cuts per 10 s: a split-screen read at scene 0.3
+    ours = _ref("ours", [5.1, 17.8, 32.7], 38.9)
+    rows = {r["metric"]: r for r in taste.pacing_gaps(refs, ours)}
+    assert "ours cuts more often" in rows["cuts per 10 s"]["note"]
+    assert "ours leaves the opening shot sooner" in rows["opening hold (s)"]["note"]
+    md = taste.build_tastebook(refs, ours={**ours, "scene": 0.3}, gaps=list(rows.values()))
+    assert "under 1 cut per 10 s" in md and "--scene" in md and "ref1" in md
+    fast = [_ref("ref1", [2.0, 4.0, 6.0, 8.0], 10.0)]
+    assert "under 1 cut per 10 s" not in taste.build_tastebook(fast, ours=_ref("ours", [2.0, 4.0, 6.0, 8.0], 10.0))
+
+
+def test_cli_taste_has_scene_flag(capsys):
+    from reeldecode import cli
+    with pytest.raises(SystemExit):
+        cli.main(["taste", "--help"])
+    assert "--scene" in capsys.readouterr().out
