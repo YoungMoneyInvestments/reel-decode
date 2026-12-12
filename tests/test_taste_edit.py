@@ -80,3 +80,105 @@ def test_repeated_line_keeps_its_first_copy_and_odd_keeps_are_flagged():
                                  ("delete", "stay", "repeats")]))
     assert [p["verdict"] for p in plan] == ["keep", "keep", "delete"]
     assert plan[1]["flag"] and "Check by hand" in edit.change_list(plan)
+
+
+# ------------------------------------------------ cuts per 10 s, words per minute, --ours (pacing gaps, beat tiles)
+def _ref(name, cuts, dur, wpm_words=None):
+    st = {"name": name, "url": "", "pacing": taste.pacing(cuts, dur)}
+    if wpm_words is not None:
+        sents = [{"t": 0.0, "words": wpm_words}]
+        st["speech"] = {**taste.cuts_on_speech(cuts, sents), **taste.speech_rate(sents, dur)}
+    return st
+
+
+def test_pacing_reports_cuts_per_10s_like_visual():
+    assert taste.pacing([2.0, 4.0], 6.0)["cuts_per_10s"] == 3.33
+    assert taste.pacing([], 30.0)["cuts_per_10s"] == 0.0
+
+
+def test_speech_rate_is_words_over_full_duration():
+    sents = [{"t": 0.0, "words": 10}, {"t": 3.0, "words": 20}]
+    assert taste.speech_rate(sents, 60.0) == {"words": 30, "wpm": 30.0}
+    assert taste.speech_rate(sents, 0.0) == {"words": 30, "wpm": None}
+
+
+def test_tastebook_states_cut_rate_and_wpm_and_says_when_wpm_is_missing():
+    md = taste.build_tastebook([_ref("ref1", [2.0, 4.0, 6.0], 10.0, wpm_words=30)])
+    assert "3.0 cuts per 10 s" in md and "180.0 words per minute" in md
+    assert "- cuts per 10 s: 3.0; words per minute: 180.0" in md
+    md = taste.build_tastebook([_ref("ref1", [2.0, 4.0, 6.0], 10.0)])
+    assert "words per minute: not measured" in md and "180.0" not in md
+
+
+def test_pacing_gaps_name_each_gap_and_skip_what_was_not_measured():
+    refs = [_ref("ref1", [2.0, 4.0, 6.0, 8.0], 10.0, wpm_words=30), _ref("ref2", [2.0, 4.0, 6.0, 8.0], 10.0, wpm_words=30)]
+    ours = _ref("ours", [6.0], 10.0)                       # one cut, no transcript
+    rows = {r["metric"]: r for r in taste.pacing_gaps(refs, ours)}
+    assert rows["cuts per 10 s"]["ref"] == 4.0 and rows["cuts per 10 s"]["ours"] == 1.0 and rows["cuts per 10 s"]["gap"]
+    assert rows["opening hold (s)"]["ours"] == 6.0 and rows["opening hold (s)"]["gap"]
+    assert rows["words per minute"]["ours"] is None and not rows["words per minute"]["gap"]
+    assert not rows["longest shot (s)"]["gap"] or rows["longest shot (s)"]["ours"] > rows["longest shot (s)"]["ref"]
+    tight = {r["metric"]: r for r in taste.pacing_gaps([_ref("ref1", [8.0], 20.0)], _ref("ours", [2.0, 4.0, 6.0, 8.0, 10.0], 12.0))}
+    assert tight["longest shot (s)"]["ours"] < tight["longest shot (s)"]["ref"] and not tight["longest shot (s)"]["gap"]
+    assert "not measured" in rows["words per minute"]["note"]
+    same = {r["metric"]: r for r in taste.pacing_gaps(refs, _ref("ours", [2.0, 4.0, 6.0, 8.0], 10.0, wpm_words=30))}
+    assert not any(r["gap"] for r in same.values())
+
+
+def test_no_cut_in_our_render_is_said_not_reported_as_a_shot_length():
+    refs = [_ref("ref1", [2.0, 4.0], 6.0)]
+    rows = {r["metric"]: r for r in taste.pacing_gaps(refs, _ref("ours", [], 6.0))}
+    assert rows["average shot (s)"]["ours"] is None and "no cut detected" in rows["average shot (s)"]["note"]
+    assert rows["cuts per 10 s"]["ours"] == 0.0 and rows["cuts per 10 s"]["gap"]
+
+
+def test_beat_times_opening_by_second_then_by_share_of_length():
+    beats = taste.beat_times(40.0, 20.0)
+    assert [b[0] for b in beats][:4] == ["0:00.0", "0:01.0", "0:02.0", "0:03.0"]
+    assert beats[4][1:] == (10.0, 5.0) and beats[-1][1:] == (38.0, 19.0)
+    short = taste.beat_times(2.0, 1.5)
+    assert all(r <= 2.0 - 0.05 + 1e-9 and o <= 1.5 - 0.05 + 1e-9 for _, r, o in short)
+
+
+def test_ours_section_is_added_without_touching_the_reference_rules():
+    refs = [_ref("ref1", [2.0, 4.0, 6.0, 8.0], 10.0, wpm_words=30)]
+    plain = taste.build_tastebook(refs)
+    ours = _ref("ours", [6.0], 10.0, wpm_words=10)
+    beats = taste.beat_times(10.0, 10.0)
+    md = taste.build_tastebook(refs, ours=ours, gaps=taste.pacing_gaps(refs, ours), tile="taste-work/beats.jpg",
+                               tiled_against="ref1", beats=beats)
+    rules = lambda m: m.split("## Pacing rules")[1].split("## Not measured")[0]
+    assert rules(md) == rules(plain)
+    assert "## Our cut against the references" in md and "taste-work/beats.jpg" in md and "ref1" in md
+    assert "| cuts per 10 s | 4.0 | 1.0 |" in md and "| 0:03.0 |" in md
+    assert "### ours" not in plain
+
+
+def test_cli_taste_has_ours_flag(capsys):
+    from reeldecode import cli
+    with pytest.raises(SystemExit):
+        cli.main(["taste", "--help"])
+    assert "--ours" in capsys.readouterr().out
+
+
+def _clip(path, colors, dur=1):
+    ins = []
+    for c in colors:
+        ins += ["-f", "lavfi", "-i", f"color={c}:s=180x320:d={dur}:r=10"]
+    n = len(colors)
+    subprocess.run(["ffmpeg", "-loglevel", "error", *ins, "-filter_complex", "".join(f"[{i}]" for i in range(n)) +
+                    f"concat=n={n}", "-y", str(path)], check=True)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_tile_beats_puts_reference_row_over_our_row(tmp_path):
+    ref, ours = tmp_path / "r.mp4", tmp_path / "o.mp4"
+    _clip(ref, ["red", "blue", "green", "white"])
+    _clip(ours, ["black", "yellow", "gray", "purple"])
+    beats = taste.beat_times(taste.duration_of(ref), taste.duration_of(ours))
+    out = taste.tile_beats(ref, ours, beats, tmp_path / "beats.jpg")
+    assert out.exists()
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                        "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True)
+    w, h = (int(x) for x in r.stdout.strip().split(","))
+    assert (w, h) == (taste.TILE_W * len(beats), taste.TILE_H * 2)
