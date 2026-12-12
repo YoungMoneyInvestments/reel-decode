@@ -16,10 +16,23 @@ reeldecode taste URL1 URL2 URL3 --out tastebook.md --work taste-work
 
 Give it 3 to 5 videos from a creator whose editing you want to copy (URLs or local files). For each one it downloads the video (`yt-dlp`), finds every cut (ffmpeg scene detection), saves a frame just before and just after each cut under `taste-work/frames/`, and, if Whisper is installed, transcribes with word timestamps. It then writes `tastebook.md`:
 
-- **Measured in code, cited with timestamps:** average shot length, cuts in the first 10 seconds, how long the opening shot holds, the longest shot, and how many cuts land on the start of a new sentence.
+- **Measured in code, cited with timestamps:** average shot length, cuts per 10 seconds, cuts in the first 10 seconds, how long the opening shot holds, the longest shot, how many cuts land on the start of a new sentence, and words per minute (words over the full length; needs Whisper, otherwise it says "not measured").
 - **Not measured:** zooms, captions, b-roll and sound effects. The saved frames are for you (or a vision model) to judge; add a rule only with a timestamp from a video to back it. The taste book says this out loud rather than inventing rules.
 
 Cut detection is a threshold on frame change (`SCENE = 0.3` in `taste.py`). Whip pans and flashes can read as cuts and soft dissolves can be missed; check a few timestamps by eye before trusting a rule.
+
+### Compare your own cut: `--ours`
+
+```bash
+reeldecode taste URL1 URL2 --ours my-render.mp4 --out tastebook.md --work taste-work
+```
+
+Your render is measured exactly like the references (same scene threshold, same transcript) and never enters the reference medians, so the rules stay the same with or without it. `tastebook.md` gains a section "Our cut against the references":
+
+- **Pacing gaps.** One row each for average shot, opening hold, longest shot, cuts per 10 s and words per minute: the reference median, yours, and GAP when yours is more than 20% off (the longest shot is a ceiling, so only a longer one is a gap). A measure missing on either side (no cut detected, no transcript) is said, never counted as zero.
+- **Frames at matching beats.** `taste-work/beats-ours.jpg` puts the reference's frames on the top row and yours underneath, at 0, 1, 2 and 3 s by the clock and then at 25%, 50%, 75% and 95% of each video's own length. With several references, the one closest to yours in length is tiled and named. The beat times are listed beside the sheet.
+
+The same rows print to the terminal; `taste-work/ours-stats.json` keeps the numbers.
 
 ### Using the taste book
 
