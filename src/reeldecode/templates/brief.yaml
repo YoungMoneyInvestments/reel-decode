@@ -33,6 +33,9 @@ script:
     type: ''            # tofu: question|follow|send|save · mofu: + comment_keyword · bofu: comment_keyword|link_in_bio|dm
     keyword: ''
     text: ''
+    deliverable:        # comment_keyword only: the gate refuses an unposted brief without both
+      sends: ''         # what the DM sends: "the 5-step cheat sheet and the free levels link"
+      line: ''          # the line of the video it pays off, word for word: "Comment PAN and I'll send you the chart."
 proof: []               # each on-screen claim: {claim, source}
 asset: ''               # rendered file path
 caption: ''

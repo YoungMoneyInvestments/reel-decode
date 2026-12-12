@@ -7,8 +7,12 @@ official private-reply API. Then a "Comment WORD" ask cannot reach a phone with 
 
 ## The whole loop
 
-1. **Script**: the brief's `script.cta` is `{type: comment_keyword, keyword: WORD, text: ...}` (middle and bottom of
-   funnel only; a stranger is never sent to a DM).
+1. **Script**: the brief's `script.cta` is `{type: comment_keyword, keyword: WORD, text: ..., deliverable: {sends, line}}`
+   (middle and bottom of funnel only; a stranger is never sent to a DM). `deliverable.sends` is what the DM sends and
+   `deliverable.line` is the line of the video it pays off, quoted word for word from the spoken script, the CTA text or
+   the caption. The gate refuses an unposted comment-keyword brief without both, or whose line is not in the video:
+   the spoken promise and the DM have to be the same thing ("I'll send you the checklist" needs a DM that sends the
+   checklist, not a signup link).
 2. **Campaign**: in OpenReply, a campaign for WORD on that Instagram account, set to fire on any post (or the next
    reel), with the DM that delivers what the video promised. Create it in OpenReply's dashboard; reel-decode
    never creates or changes campaigns.

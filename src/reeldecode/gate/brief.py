@@ -32,6 +32,7 @@ GENERIC_ASKS = (r"link in bio|free trial|sign up|subscribe|join (us|the|my)|disc
 TARGET_MIX = {"tofu": 6, "mofu": 3, "bofu": 1}  # per ten videos; a default, tune it from results
 NON_VIDEO = {"carousel", "image", "text_post"}   # no spoken script: the script rubric and formula do not apply
 VARIABLES = ["hook", "story", "payoff", "cta", "format", "length", "baseline"]
+POSTED = {"posted", "reviewed"}
 
 
 def template() -> dict:
@@ -138,11 +139,46 @@ def viewer_checks(d: dict, cfg: Config | None = None) -> list[str]:
     if not d.get("time_sensitive") and video:
         check(len(variants) >= 3 and len(set(variants)) == len(variants),
               "need 3 different hook_variants for the trial run (or set time_sensitive: true)")
+    fails += deliverable_checks(d)
     if not video:
         proof = d.get("proof") or []
         check(bool(proof) and all(p.get("source") for p in proof),
               "each quote or claim needs a recorded source (who said it, where, and permission)")
         check(not re.search(r"[–—]", d.get("caption") or ""), "caption contains an em or en dash")
+    return fails
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9$%]+", str(text or "").lower().replace("\u2019", "'").replace("'", "")))
+
+
+def deliverable_checks(d: dict) -> list[str]:
+    """A "Comment WORD" ask names what the DM sends and the line of the video that DM pays off.
+
+    `script.cta.deliverable` is {sends, line}: `sends` is the thing the DM delivers (the cheat sheet, the download
+    link, the guide), `line` is the promise in the video, quoted from the spoken script, the CTA text or the caption.
+    Writing them side by side is what keeps the spoken promise and the DM the same thing; the gate checks both are
+    there and that the line is really in the video. Posted briefs and other asks are not checked."""
+    s = d.get("script") or {}
+    cta = s.get("cta") or {}
+    if cta.get("type") != "comment_keyword" or d.get("url") or d.get("posted_at") or d.get("status") in POSTED:
+        return []
+    dv = cta.get("deliverable")
+    if dv and not isinstance(dv, dict):
+        return ["script.cta.deliverable must be {sends: what the DM sends, line: the line of the video it pays off}"]
+    dv = dv or {}
+    sends, line = str(dv.get("sends") or "").strip(), str(dv.get("line") or "").strip()
+    fails = []
+    if not sends:
+        fails.append("script.cta.deliverable.sends missing: what the comment-keyword DM sends (the thing itself, "
+                     "as the campaign delivers it)")
+    if not line:
+        fails.append("script.cta.deliverable.line missing: the line of the video the DM pays off, quoted from the script")
+    else:
+        said = " ".join([formula.spoken_text(d)[0], str(cta.get("text") or ""), str(d.get("caption") or "")])
+        if f" {_words(line)} " not in f" {_words(said)} ":
+            fails.append(f"script.cta.deliverable.line is not a line of the script, CTA or caption: quote the promise "
+                         f"the DM pays off, word for word ({line[:70]!r})")
     return fails
 
 
