@@ -109,7 +109,8 @@ def test_viewer_checks_leave_out_lanes_originality_and_the_keyword(monkeypatch):
     d["account"] = "demo_creator"
     d["inspired_by"] = ["demo_ref_without_transcript"]
     d["funnel"]["stage"] = "mofu"
-    d["script"]["cta"] = {"type": "comment_keyword", "keyword": "PAN", "text": "Comment PAN"}
+    d["script"]["cta"] = {"type": "comment_keyword", "keyword": "PAN", "text": "Comment PAN",
+                          "deliverable": {"sends": "the pan temperature chart", "line": "Comment PAN"}}
     assert brief.viewer_checks(d, cfg) == []
     full = brief.brief_checks(d, cfg)
     assert any(f.startswith("lane missing") for f in full)
@@ -188,3 +189,81 @@ def test_shipped_example_brief_passes_everything_but_the_jev_read():
     assert brief.brief_checks(d) == []
     fails = brief.formula.formula_checks(d)
     assert len(fails) == 1 and "no Jev read" in fails[0]
+
+
+# ---------------------------------------------------------------- the spoken promise and the DM
+def keyword_brief() -> dict:
+    d = v2()
+    d["funnel"]["stage"] = "mofu"
+    d["spoken_script"] = ("Why does garlic burn at 210 degrees? I tested 12 batches with a thermometer. "
+                          "Comment PAN and I'll send you the temperature chart.")
+    d["script"]["cta"] = {"type": "comment_keyword", "keyword": "PAN",
+                          "text": "Comment PAN and I'll send you the temperature chart."}
+    return d
+
+
+def test_comment_keyword_brief_must_name_what_the_dm_sends():
+    d = keyword_brief()
+    fails = brief.viewer_checks(d)
+    assert any(f.startswith("script.cta.deliverable.sends missing") for f in fails), fails
+    assert any(f.startswith("script.cta.deliverable.line missing") for f in fails), fails
+    d["script"]["cta"]["deliverable"] = {"sends": "", "line": "   "}
+    assert len([f for f in brief.viewer_checks(d) if "deliverable" in f]) == 2
+
+
+def test_named_deliverable_whose_line_is_in_the_script_passes():
+    d = keyword_brief()
+    d["script"]["cta"]["deliverable"] = {
+        "sends": "the garlic temperature chart (pan heat by burner setting) and the free recipe-list link",
+        "line": "comment PAN and I'll send you the temperature chart",   # case and punctuation do not matter
+    }
+    assert brief.viewer_checks(d) == []
+
+
+def test_deliverable_line_must_be_a_line_of_the_video():
+    d = keyword_brief()
+    d["script"]["cta"]["deliverable"] = {"sends": "the temperature chart",
+                                         "line": "Comment PAN and I'll send you my whole cookbook."}
+    fails = brief.viewer_checks(d)
+    assert any(f.startswith("script.cta.deliverable.line is not a line of the script") for f in fails), fails
+    d["script"]["cta"]["deliverable"]["line"] = "send you the temperature"    # a fragment inside a word run is fine
+    assert brief.viewer_checks(d) == []
+    d["script"]["cta"]["deliverable"]["line"] = "end you the temperatur"       # but not part of a word
+    assert any("is not a line of the script" in f for f in brief.viewer_checks(d))
+
+
+def test_deliverable_must_be_a_mapping():
+    d = keyword_brief()
+    d["script"]["cta"]["deliverable"] = "the temperature chart"
+    assert any(f.startswith("script.cta.deliverable must be") for f in brief.viewer_checks(d))
+
+
+def test_deliverable_line_may_come_from_the_caption_of_a_carousel():
+    d = keyword_brief()
+    d["format"] = "carousel"
+    d.pop("spoken_script")
+    d["script"]["cta"]["text"] = ""
+    d["caption"] = "Garlic burns at 210. Comment PAN and I'll send you the chart."
+    d["script"]["cta"]["deliverable"] = {"sends": "the chart", "line": "Comment PAN and I'll send you the chart."}
+    assert not any("deliverable" in f for f in brief.viewer_checks(d))
+
+
+def test_posted_briefs_and_other_asks_are_not_held_to_the_deliverable():
+    d = keyword_brief()
+    for posted in ({"url": "https://www.instagram.com/reel/x/"}, {"posted_at": "2026-12-01T10:00:00-06:00"},
+                   {"status": "posted"}, {"status": "reviewed"}):
+        assert not any("deliverable" in f for f in brief.viewer_checks({**d, **posted})), posted
+    d["script"]["cta"] = {"type": "question", "keyword": "", "text": "What is yours?"}
+    d["funnel"]["stage"] = "tofu"
+    assert brief.viewer_checks(d) == []
+
+
+def test_full_gate_refuses_a_comment_keyword_brief_without_a_deliverable(tmp_path):
+    d = keyword_brief()
+    (tmp_path / "E903-kw.yaml").write_text(yaml.safe_dump(d))
+    assert any("script.cta.deliverable" in f for f in brief.gate(tmp_path, "E903"))
+
+
+def test_gate_api_names_the_deliverable_check():
+    import reeldecode.gate as g
+    assert g.GATE_API >= 2
