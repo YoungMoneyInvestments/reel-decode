@@ -139,6 +139,12 @@ def test_cta_must_fit_the_stage():
     assert brief.brief_checks(d) == []
 
 
+def test_tofu_may_trade_a_comment_for_a_free_deliverable():
+    d = v2()
+    d["script"]["cta"]["type"] = "comment_keyword"
+    assert not any("does not fit tofu" in f for f in brief.brief_checks(d))
+
+
 def test_time_sensitive_skips_the_trial_and_topic_is_one_sentence():
     d = v2()
     d["hook_variants"] = []

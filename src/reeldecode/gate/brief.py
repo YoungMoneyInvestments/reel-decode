@@ -20,9 +20,10 @@ from . import formula, lanes, originality
 
 STATUSES = ["idea", "scripted", "rendered", "scheduled", "posted", "reviewed"]
 STAGES = ("tofu", "mofu", "bofu")
-# The ask each funnel stage may end on. A stranger (tofu) is never sent to a link or a DM.
+# The ask each funnel stage may end on. A stranger (tofu) is never sent to a link, but may trade a comment for a free
+# deliverable by DM (a comment keyword): an ask that gives the commenter nothing does not earn the comment.
 STAGE_CTAS = {
-    "tofu": {"question", "follow", "send", "save"},
+    "tofu": {"question", "follow", "send", "save", "comment_keyword"},
     "mofu": {"question", "follow", "send", "save", "comment_keyword"},
     "bofu": {"comment_keyword", "link_in_bio", "dm"},
 }
