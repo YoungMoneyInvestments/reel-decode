@@ -34,7 +34,7 @@ youtube = ["google-api-python-client>=2", "google-auth>=2"]
 # rea-video is not on PyPI; pinned to the commit the production stage was tested against
 production = ["rea-video[ocr] @ git+https://github.com/JuneYaooo/rea-video@131d1527557d2cccacb64059d47560964235acd7"]
 all = ["reel-decode[fetch,transcribe,visual,collect,youtube]"]
-dev = ["pytest>=7", "ruff>=0.4"]
+dev = ["pytest>=7", "ruff>=0.4", "numpy"]
 
 [project.scripts]
 reeldecode = "reeldecode.cli:main"

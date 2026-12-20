@@ -64,6 +64,14 @@ reeldecode taste reference.mp4 --ours draft.mp4 --review handoff.html --notes sa
 - **Export notes** saves each aligned note with its own `in_points` pair (reference first) and `position` in seconds from that shared start. Click a note to restore the pair. The exported file also records the current pair when alignment is active.
 - **Preload** with `--notes` to embed a saved JSON in a fresh private review. Original clock and percentage notes still work. File names, sizes, durations, hashes, beats, times and frame numbers must match. These checks cannot authenticate who wrote the notes. The HTML includes both videos and the note text.
 
+### Listening to the changes
+
+After `--auto-align`, open **Sound** to hear any opening or ending that falls outside the shared section. These times use the original file’s clock. Choose **Match again** to return to the paired pictures.
+
+Within the overlap, choose **Hear both** to hear the reference followed by your cut at normal speed. Playback returns to the marked spot. You can also check either source separately. On the captions list, the same control plays the lines around a possible wording change.
+
+The player compares the aligned mono audio in 40 ms windows. It marks sustained drops of at least 20 dB and strong differences in the waveform over at least two windows. The timestamps are listening cues. Short consonants, quiet speech and changes to one stereo channel can escape detection. Music, a timing shift or a deliberate trim can also trigger a cue. Always listen to the full export.
+
 ### Checking burned-in captions
 
 When two cuts use the same speech, you can check light English captions against each other. Use the top and bottom of the caption area as whole percentages down the screen. For example, if the text appears halfway down the picture, try this command.
