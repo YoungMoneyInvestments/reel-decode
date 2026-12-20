@@ -49,6 +49,21 @@ Open the HTML in a browser. It embeds **both original files**, including any met
 
 For an editing handoff, send the notes JSON separately. It contains file names, SHA-256 digests and edit decisions without video data. Match both digests before applying a note. Each entry includes `reference_seconds`, `ours_seconds`, one-based `reference_frame` and `ours_frame`, the action and your text. Work from `ours_seconds` when editing your cut. The tool never makes the edit.
 
+### Comparing a trimmed take
+
+If the draft starts 2.05 seconds later in the same recording, match the first spoken word before comparing captions or cuts.
+
+```bash
+reeldecode taste reference.mp4 --ours draft.mp4 --review aligned.html --ref-in 2.05
+reeldecode taste reference.mp4 --ours draft.mp4 --review matched.html --auto-align
+reeldecode taste reference.mp4 --ours draft.mp4 --review handoff.html --notes saved.json
+```
+
+- Give either or both starts in seconds with `--ref-in` and `--ours-in`. An omitted start defaults to zero. In any review, choose **Match in-points**, enter each start and press **Align**. Playback, beat jumps and the scrubber cover the shared interval. Frame labels use the original presentation timestamps.
+- **Auto-align** needs NumPy. It looks for one clear offset in the local audio and stops if the match is weak or ambiguous. Listen at several points. A single offset cannot follow a later deletion or a speed change. Set new in-points for each section as needed.
+- **Export notes** saves each aligned note with its own `in_points` pair (reference first) and `position` in seconds from that shared start. Click a note to restore the pair. The exported file also records the current pair when alignment is active.
+- **Preload** with `--notes` to embed a saved JSON in a fresh private review. Original clock and percentage notes still work. File names, sizes, durations, hashes, beats, times and frame numbers must match. These checks cannot authenticate who wrote the notes. The HTML includes both videos and the note text.
+
 ### Using the taste book
 
 By hand, in any editor: treat it as a checklist ("cut about every 2.9 s", "no shot over 8 s") and check your timeline against it.

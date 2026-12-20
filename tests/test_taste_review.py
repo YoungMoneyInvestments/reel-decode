@@ -88,3 +88,99 @@ def test_normal_taste_route_unchanged(tmp_path, monkeypatch):
     assert cli.main(["taste", "one.mp4", "two.mp4", "--ours", "draft.mp4", "--scene", ".15"]) == 0
     assert calls[0][0] == ["one.mp4", "two.mp4"]
     assert calls[0][-2:] == ("draft.mp4", .15)
+
+
+@pytest.fixture
+def handoff(tmp_path, monkeypatch):
+    monkeypatch.setattr(review, "_probe", lambda *_: {"duration": 4, "audio": True, "frames": [0, 1, 2, 3], "cuts": []})
+    packet = {"schema": "reeldecode.review.v1", "in_points": [1.5, 0], "notes": [
+        {"alignment": "offset", "position": 1, "seconds": [2.5, 1], "beat": None, "in_points": [1.5, 0],
+         "action": "Trim", "text": "</script>keep this", "reference_frame": 3, "ours_frame": 2,
+         "reference_seconds": 2.5, "ours_seconds": 1}]}
+    paths = []
+    for role in ("reference", "ours"):
+        path = tmp_path / (role + ".mp4")
+        path.write_bytes(role.encode())
+        paths.append(str(path))
+        packet[role] = {"name": path.name, "sha256": hashlib.sha256(role.encode()).hexdigest(),
+                        "duration": 4, "bytes": len(role)}
+    out = tmp_path / "review.html"
+    notes = tmp_path / "notes.json"
+
+    def run(*args):
+        notes.write_text(json.dumps(packet))
+        return cli.main(["taste", paths[0], "--ours", paths[1], "--review", str(out), *args])
+    return packet, run, out, str(notes)
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_embed_validated_notes(handoff, legacy):
+    packet, run, out, notes = handoff
+    if legacy:
+        del packet["in_points"], packet["notes"][0]["in_points"]
+        packet["notes"][0].update(alignment="clock", seconds=[1, 1], reference_seconds=1, reference_frame=2)
+    assert run("--notes", notes) == 0
+    html = out.read_text()
+    assert "</script>keep" not in html
+    data = json.loads(re.search(r'<script type="application/json" id="data">(.*?)</script>', html).group(1))
+    assert data["preloaded"] == packet
+    assert data["in_points"] == packet.get("in_points")
+
+
+@pytest.mark.parametrize("field,value", [
+    ("reference_frame", 2), ("ours_seconds", 1.1), ("reference_seconds", None), ("ours_frame", True),
+    ("beat", "95%"), ("position", float("nan")), ("seconds", [1, 2]), ("in_points", [-1, 2]),
+    ("text", "   "), ("action", "Approve"), ("alignment", "clock"),
+    ("sha256", "forged"), ("name", "ours.mp4"), ("duration", 5), ("bytes", 0),
+])
+def test_reject_mislabelled_notes(handoff, field, value):
+    packet, run, out, notes = handoff
+    target = packet["reference"] if field in packet["reference"] else packet["notes"][0]
+    target[field] = value
+    assert run("--notes", notes) == 2
+    assert not out.exists()
+
+
+def test_align_options(handoff):
+    _, run, out, _ = handoff
+    for value in ["nan", "inf", "-1", "4"]:
+        assert run("--ref-in", value) == 2
+        assert not out.exists()
+    assert run("--ours-in", "1.5") == 0
+    assert '"in_points":[0,1.5]' in out.read_text()
+
+
+def test_waveform():
+    np = pytest.importorskip("numpy")
+    speech = np.random.default_rng(14).normal(size=16000)
+    assert review._alignment(speech, speech[1000:]) == [.25, 0]
+    assert review._alignment(speech[1000:], speech) == [0, .25]
+    tone = np.tile(speech[:1000], 16)
+    with pytest.raises(ValueError):
+        review._alignment(speech, speech[::-1])
+    for unclear in [np.zeros_like(speech), tone, speech[:4000]]:
+        with pytest.raises(ValueError):
+            review._alignment(unclear, unclear)
+
+
+def test_review_only_options_never_run_tastebook(monkeypatch):
+    monkeypatch.setattr(cli, "_cfg", lambda *_: pytest.fail("unexpected taste book"))
+    for args in [["--ref-in", "0"], ["--auto-align"], ["--notes", "notes.json"]]:
+        assert cli.main(["taste", "a.mp4", "--ours", "b.mp4", *args]) == 2
+
+
+def test_conflict_and_ambiguous_audio(handoff, monkeypatch):
+    _, run, out, _ = handoff
+    assert run("--auto-align", "--ref-in", "0") == 2
+    np = pytest.importorskip("numpy")
+    monkeypatch.setattr(review, "_waveform", lambda _: np.zeros(13000))
+    assert run("--auto-align") == 2
+    assert not out.exists()
+
+
+def test_share_beat(handoff):
+    packet, run, _, notes = handoff
+    n = packet["notes"][0]
+    del n["in_points"], packet["in_points"]
+    n.update(alignment="share", beat="25%", seconds=[1, 1], reference_seconds=1, reference_frame=2)
+    assert run("--notes", notes) == 0

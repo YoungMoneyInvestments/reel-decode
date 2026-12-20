@@ -5,6 +5,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 ## [Unreleased]
 
 ### Added
+- Match trimmed takes in offline reviews with `--ref-in`, `--ours-in` or local audio `--auto-align`. Use `--notes` to carry checked edit notes and their source times into a new review.
 - `reeldecode taste reference.mp4 --ours draft.mp4 --review review.html` compares two local videos offline, with synchronized playback and exportable edit notes tied to both file hashes.
 - `reeldecode taste --scene` sets the cut threshold (default 0.3). With `--ours`, gap notes describe your cut instead of instructing, and a video under 1 cut per 10 s gets a warning that split-screen or layered panel changes may be missed.
 - `script.cta.deliverable` {sends, line} on comment-keyword briefs: what the DM sends, and the line of the video it pays off. `gate check` (and `brief.viewer_checks`) refuses an unposted comment-keyword brief without both, or whose line is not found word for word in the spoken script, CTA text or caption. `GATE_API` is 2. See [docs/comment-keyword.md](docs/comment-keyword.md).
