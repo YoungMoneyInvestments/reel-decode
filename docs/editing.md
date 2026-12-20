@@ -1,6 +1,6 @@
 # Editing with what you decoded: taste book and edit plan
 
-Two commands turn the decode into instructions you can follow in **any** editor: Instagram Edits, CapCut, Premiere, DaVinci, or an agent that can drive one. Neither command edits video or opens your project. They write text files (a checklist and a plan); you, or an agent, make the edits.
+Two commands turn the decode into instructions you can follow in **any** editor: Instagram Edits, CapCut, Premiere, DaVinci, or an agent that can drive one. Neither command edits video or opens your project. They write a checklist, an optional interactive review, or an edit plan. You or your editor make the edits.
 
 | Piece | Needs | Cost |
 |---|---|---|
@@ -33,6 +33,21 @@ Your render is measured exactly like the references (same scene threshold, same 
 - **Frames at matching beats.** `taste-work/beats-ours.jpg` puts the reference's frames on the top row and yours underneath, at 0, 1, 2 and 3 s by the clock and then at 25%, 50%, 75% and 95% of each video's own length. With several references, the one closest to yours in length is tiled and named. The beat times are listed beside the sheet.
 
 The same rows print to the terminal; `taste-work/ours-stats.json` keeps the numbers.
+
+### Review two local cuts together
+
+```bash
+reeldecode taste reference.mp4 --ours draft.mp4 --review review.html
+```
+
+Open the HTML in a browser. It embeds **both original files**, including any metadata. Keep it private. Use a new output filename each time. This mode replaces the Markdown run, skips configuration and transcription, and never downloads media. Use short H.264 MP4 files with AAC audio or no audio. Both ffmpeg and ffprobe must be installed. Embedding increases the combined file size by about a third.
+
+- **Same time** holds the shorter cut on its last frame. **Same progress** compares equal percentages. The selected audio plays at normal speed while the other picture follows.
+- Choose a beat or scrub the timeline. Pick which source sets the frame steps and cut list. Use the arrow keys outside form controls to step, or enlarge either picture. The scene threshold is the same as for the taste book. For subtle transitions, try `--scene 0.15`. Check the detected cuts visually.
+- Pause, pick an action and type an instruction. Each note stays anchored to the beat where you started typing. Select a saved note to jump back and revise it.
+- **Export notes** before closing. Saved notes stay in the current tab where browser storage permits. **Load JSON** accepts only the same pair of original files in the same order.
+
+For an editing handoff, send the notes JSON separately. It contains file names, SHA-256 digests and edit decisions without video data. Match both digests before applying a note. Each entry includes `reference_seconds`, `ours_seconds`, one-based `reference_frame` and `ours_frame`, the action and your text. Work from `ours_seconds` when editing your cut. The tool never makes the edit.
 
 ### Using the taste book
 
