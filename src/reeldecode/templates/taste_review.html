@@ -30,6 +30,9 @@ figcaption{padding:10px 14px;background:var(--paper)}
 figcaption small,.clip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 figcaption b{color:var(--blue)}
 figure{position:relative}
+figure.audible figcaption{box-shadow:inset 0 -3px var(--blue)}
+figure+figure.audible figcaption{box-shadow:inset 0 -3px var(--mint)}
+figure.audible b::after{content:" · Playing";font-size:11px}
 .expand{position:absolute;right:9px;bottom:9px;background:#0d1015de;font-size:12px;min-height:32px}
 .pair.solo{grid-template-columns:1fr}
 .pair.solo video{height:clamp(300px,61vh,790px)}
@@ -51,13 +54,19 @@ video{width:100%;height:clamp(235px,48vh,580px);display:block;object-fit:contain
 #summary button{flex:none;align-self:center}
 @media(max-width:1050px){#jump button{min-height:44px}#summary{display:flex;gap:8px;align-items:start;margin:10px 0}
  #summary p{max-height:12em;overflow:auto;font-size:14px}}
-#caption-list{display:grid;gap:8px;margin-top:10px;max-height:18rem;overflow:auto}
-#caption-list div{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-#caption-list button{text-align:left;overflow-wrap:anywhere;min-width:0}
-#caption-list button:first-child{flex:1 1 260px}
-#caption-list code{display:block;font-size:12px;color:var(--dim);white-space:normal}
-#caption-list b{font-weight:600;color:var(--blue)}
-#caption-list b:last-child{color:var(--mint)}
+.cues{display:grid;gap:8px;margin:10px 0 6px}
+.cues:has(>div:nth-child(6)){max-height:28rem;overflow:auto}
+.cues div+div{border-top:1px solid var(--line);padding-top:8px}
+.cues button:not(:first-child){text-align:center}
+.cues button.compare{background:var(--mint);color:#07190e;font-weight:620}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 14px) center,calc(100% - 9px) center;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
+#cuts{max-width:52%}
+.cues div{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.cues button{text-align:left;overflow-wrap:anywhere;min-width:0}
+.cues button:first-child{flex:1 1 260px}
+.cues code{display:block;font-size:12px;color:var(--dim);white-space:normal}
+.cues b{font-weight:600;color:var(--blue)}
+.cues b:last-child{color:var(--mint)}
 #caption-info{margin-top:6px}
 #points{display:flex;align-items:end;flex-wrap:wrap;gap:9px;margin-top:10px}
 #points label{flex:1;min-width:95px;font-size:13px;color:var(--dim)}
@@ -84,6 +93,8 @@ summary{cursor:pointer}details code{display:block;margin-top:5px}
  figcaption{padding:8px}figcaption .row{display:block}figcaption output{display:block}.frame{display:none}.expand{min-height:34px;font-size:12px}.pair.solo video{height:50svh}figcaption small{font-size:11px}
  video{height:min(78vw,40svh)}
  button,select,.file{padding:8px;min-height:44px;font-size:14px}
+ .cues div button{flex:1 1 auto}
+ .cues div button:first-child{flex-basis:100%}
  .tools>*{flex:1 1 auto}.tools select{max-width:100%}#play{min-width:66px}
  #beats{grid-template-columns:repeat(4,1fr)}#beats canvas{height:36px}.tools,.strip{gap:6px}
 }
@@ -110,7 +121,7 @@ summary{cursor:pointer}details code{display:block;margin-top:5px}
 <select id="sync" aria-label="Alignment"><option value="clock">Same time</option><option value="share">Same progress</option><option value="offset">Match in-points</option></select>
 <select id="focus" aria-label="Frame stepping and cut markers"><option value="1">Step our cut</option><option value="0">Step reference</option></select>
 </div>
-<div id="jump"></div>
+<div class="strip"><div id="jump"></div><button id="rematch" hidden>Match again</button></div>
 <div id="points" hidden>
 <label>Reference (s)<input type="number" min="0" step="any" required id="in0"></label>
 <label>Our cut (s)<input type="number" min="0" step="any" required id="in1"></label>
@@ -121,10 +132,17 @@ summary{cursor:pointer}details code{display:block;margin-top:5px}
 <hr>
 <h2 id="caption-title">Check the captions</h2>
 <p id="caption-info" class="dim"></p>
-<div id="caption-list"></div>
+<div id="caption-list" class="cues"></div>
 <small id="coverage"></small>
 </section>
 <hr>
+<section id="listening-panel" hidden aria-labelledby="listening-title">
+<h2 id="listening-title">Listen to the edits</h2>
+<p class="dim" id="sound-info"></p>
+<div id="listening-list" class="cues"></div>
+<small id="sound-detail">A different mix or a shift in timing can also change the sound.</small>
+<hr>
+</section>
 <div class="row"><h2>Matching beats</h2><select id="cuts" aria-label="Detected cuts"></select></div>
 <div id="beats"></div>
 </div>
@@ -147,7 +165,7 @@ summary{cursor:pointer}details code{display:block;margin-top:5px}
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const {clips,beats,in_points,preloaded,session,caption_scan}=JSON.parse($("data").textContent);
+const {clips,beats,in_points,preloaded,session,caption_scan,listening}=JSON.parse($("data").textContent);
 const videos=[...document.querySelectorAll("video")];
 const longest=clips[0].duration>=clips[1].duration?0:1;
 const end=clips[longest].duration;
@@ -222,7 +240,7 @@ function draw(){
 function stop(){
   generation++;
   playing=false;
-  videos.forEach(v=>v.pause());
+  videos.forEach(v=>{v.pause();v.closest("figure").classList.remove("audible")});
   $("play").textContent="Play";
 }
 function seek(value,beat=-1){
@@ -264,6 +282,7 @@ async function start(snippet=null){
   audio();
   try{
     const tasks=videos.map((v,i)=>{
+      v.closest("figure").classList.toggle("audible",i===audible && seconds(i,t)<clips[i].duration);
       v.playbackRate=i===master||follow?1:speed;
       if((i===slave&&follow)||seconds(i,t)>=clips[i].duration)return;
       return v.play();
@@ -277,7 +296,19 @@ async function start(snippet=null){
     if(token!==generation)return;
     const leader=videos[master],other=videos[slave];
     t=bound(position(master,leader.currentTime),limit());
-    if(snippet&&(leader.ended||t>=snippet.end)){seek(snippet.at);return}
+    if(snippet&&(leader.ended||t>=snippet.end)){
+      seek(snippet.at);
+      if(snippet.next){
+        // Separate the two reads without touching the media. Pause, a seek
+        // or a hidden tab cancels the pending second read just like playback.
+        const pending=generation;
+        playing=true;
+        $("play").textContent="Pause";
+        $("hint").textContent="Next · Our cut";
+        setTimeout(()=>{if(generation===pending&&!document.hidden)snippet.next()},300);
+      }
+      return;
+    }
     if(leader.ended||t>=limit()){seek(limit());return}
     const target=singleTime(slave,t);
     if(seconds(slave,t)>=clips[slave].duration&&!other.paused)other.pause();
@@ -325,7 +356,7 @@ beats.forEach(([label],i)=>{
   $("beats").append(el);
 });
 // Decode thumbnails off the main players so jumping around never moves a playing cut.
-let batch=0;
+let batch=0,previewKey=null;
 function align(mode,p,value,beat=-1){
   $("sync").value=mode;
   points=p;
@@ -335,17 +366,25 @@ function align(mode,p,value,beat=-1){
   $("seek").max=limit();
   cutList();
   seek(value,beat);
+  $("rematch").hidden=!listening||(offset()&&points.every((x,i)=>x===listening.points[i]));
+  const key=offset()?points.join(","):"unaligned";
+  if(previewKey===key)return;
+  previewKey=key;
   const token=++batch;
   const samples=beats.map(([label,a,b],i)=>{
     const sample=offset()?times(beatTime(label,i,limit())):[a,b];
     const el=$("beats").children[i];
     el.title=pairText(sample);
     const canvas=el.querySelector("canvas");
+    canvas.hidden=false;
     canvas.getContext("2d").clearRect(0,0,240,112);
     return sample;
   });
   Promise.all([preview(0,samples,token),preview(1,samples,token)]).catch(()=>{
-    if(token===batch)document.querySelectorAll("#beats canvas").forEach(c=>c.hidden=true);
+    if(token===batch){
+      previewKey=null;
+      document.querySelectorAll("#beats canvas").forEach(c=>c.hidden=true);
+    }
   });
 }
 async function preview(i,samples,token){
@@ -437,6 +476,13 @@ function list(){
     $("caption-panel").scrollIntoView({block:"center"});
     $("caption-list").querySelector("button")?.focus({preventScroll:true});
   }));
+  if(listening){
+    const count=listening.edges.length+listening.changes.length;
+    $("jump").append(button("Sound ("+count+")",()=>{
+      $("listening-panel").scrollIntoView({block:"center"});
+      $("listening-list").querySelector("button")?.focus({preventScroll:true});
+    }));
+  }
   if(notes.length)$("jump").append(button("Notes ("+notes.length+")",()=>{
     $("count").scrollIntoView({block:"start"});
     $("notes").querySelector("button")?.focus();
@@ -519,27 +565,87 @@ function showPair(){
   if(showBoth)showBoth.click();
   document.querySelector(".pair").scrollIntoView({block:"nearest"});
 }
-function openCaption(at,sourceIndex){
+function cue(at,p,i,then){
   if(!discard())return;
   reset();
-  const listen=sourceIndex!==undefined;
-  align("offset",caption_scan.points,listen?Math.max(0,at-1):at);
+  align("offset",p,at);
   showPair();
-  if(listen){
-    $("sound").value=sourceIndex;
-    start({end:Math.min(limit(),at+1.1),at});
+  function listen(side,moment,next){
+    $("sound").value=side;
+    seek(Math.max(0,moment-1));
+    start({end:Math.min(limit(),moment+1.1),at:moment,next});
   }
+  if(i!==undefined)listen(i,at,then===undefined?null:()=>listen(1,then));
+}
+function addListening(row,at,p,other=at){
+  clips.forEach(({audio},i)=>{
+    if(audio)row.append(button(i?"Hear our cut":"Hear reference",()=>cue(i?other:at,p,i)));
+  });
+  if(clips.every(c=>c.audio)){
+    const compare=button("Hear both",()=>cue(at,p,0,other));
+    compare.title="Play the reference, then our cut";
+    compare.className="compare";
+    row.append(compare);
+  }
+}
+// An excluded opening or ending only exists on one clock. Show that original
+// on its own. An edit note saved here must carry a clock time, not an offset.
+function openEdge({source:i,start:a,end:b},hear){
+  if(!discard())return;
+  reset();
+  showPair();
+  align("clock",listening.points,hear?Math.max(0,a-.8):a);
+  document.querySelectorAll(".expand")[i].click();
+  document.querySelector(".pair").scrollIntoView({block:"nearest"});
+  if(hear){
+    $("sound").value=i;
+    start({end:Math.min(clips[i].duration,b+.5),at:a});
+  }
+}
+function cueRow(label,time,open){
+  const row=document.createElement("div"),jump=button("",open);
+  const clock=document.createElement("code"),title=document.createElement("b");
+  clock.textContent=time;
+  title.textContent=label;
+  jump.append(clock,title);
+  row.append(jump);
+  return row;
+}
+if(listening){
+  const {points:p,changes,edges}=listening;
+  $("listening-panel").hidden=false;
+  $("sound-detail").hidden=!changes.length;
+  $("rematch").onclick=()=>cue(0,p);
+  const area=$("listening-list");
+  $("sound-info").textContent=(edges.length?"Open a section outside the overlap to see it on its own. ":"")+
+    (changes.length?"Check these possible sound changes by ear.":"No sustained changes detected in the shared audio. Check the full cut by ear.");
+  for(const edge of edges){
+    const who=edge.source?"Our cut":"Reference";
+    const row=cueRow(who+" "+edge.kind+" outside the overlap",fmt(edge.start)+" to "+fmt(edge.end),()=>openEdge(edge,false));
+    row.append(button("Hear "+edge.kind,()=>openEdge(edge,true)));
+    area.append(row);
+  }
+  const labels={ours_quieter:"Quieter in our cut",reference_quieter:"Quieter in reference",different:"Different sound or timing"};
+  for(const change of changes){
+    const at=change.start;
+    const row=cueRow(labels[change.kind],pairText(p.map(x=>x+at))+" · "+(change.end-at).toFixed(2)+"s",()=>cue(at,p));
+    addListening(row,at,p);
+    area.append(row);
+  }
+  if(edges.length)area.append(button("Back to matched start",()=>cue(0,p)));
 }
 if(caption_scan){
   const {edits,points:p,band,sample_count:total,readable}=caption_scan;
   $("caption-panel").hidden=false;
-  $("caption-info").textContent="Select a change to see both frames. Listen to check the wording. Text recognition can miss short captions or misread names.";
+  $("caption-info").textContent="Select a change to see both frames. "+
+    (clips.every(c=>c.audio)?"Hear both plays the reference first, then our cut. ":"")+
+    "Check names and short captions against the recording.";
   $("coverage").textContent="Text found in "+readable[0]+"/"+total+" reference samples and "+readable[1]+"/"+total+
     " from our cut. Scanned "+band[0]+"–"+band[1]+"% down the picture, four times a second.";
   if(!edits.length)$("caption-info").textContent="No wording differences detected in the samples. Text recognition can miss short captions or misread names.";
   for(const {words,position:at,together,other} of edits){
     const row=document.createElement("div");
-    const jump=button("",()=>openCaption(at));
+    const jump=button("",()=>cue(at,p));
     const clock=document.createElement("code");
     clock.textContent=pairText(p.map(x=>x+at))+(together?"":" · Check timing");
     jump.append(clock);
@@ -550,10 +656,8 @@ if(caption_scan){
       jump.append(part);
     });
     row.append(jump);
-    if(other!==null)row.append(button("Other moment",()=>openCaption(other)));
-    clips.forEach(({audio},i)=>{
-      if(audio)row.append(button(i?"Hear our cut":"Hear reference",()=>openCaption(i?(other??at):at,i)));
-    });
+    if(other!==null)row.append(button("Other moment",()=>cue(other,p)));
+    addListening(row,at,p,other??at);
     $("caption-list").append(row);
   }
 }

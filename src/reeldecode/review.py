@@ -172,6 +172,13 @@ def _render(paths: list[Path], scene: float, points, auto: bool, notes: Path | N
             raise ValueError("Set each in-point in seconds inside its video.")
         print(f"[taste] aligned at reference {points[0]:g}s and our cut {points[1]:g}s")
     payload = {"clips": clips, "beats": beats, "in_points": points, "preloaded": packet}
+    if auto:
+        from .listening import scan as listening_scan
+
+        cues = listening_scan(audio, points, clips)
+        payload["listening"] = cues
+        print(f"[taste] outside the overlap: {len(cues['edges'])} sections. "
+              f"Possible sound changes inside: {len(cues['changes'])}. Listen before deciding.")
     if caption_band is not None:
         from .captions import band_limits, scan
         if points is None:

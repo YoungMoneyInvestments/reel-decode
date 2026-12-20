@@ -5,6 +5,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 ## [Unreleased]
 
 ### Added
+- Hear the openings and endings excluded from an aligned review. Compare both recordings at possible sound changes or subtitle edits with one click.
 - Check caption wording across aligned cuts with local `--caption-band TOP:BOTTOM`. Jump to a difference, hear either recording and return to the matched pictures.
 - Match trimmed takes in offline reviews with `--ref-in`, `--ours-in` or local audio `--auto-align`. Use `--notes` to carry checked edit notes and their source times into a new review.
 - `reeldecode taste reference.mp4 --ours draft.mp4 --review review.html` compares two local videos offline, with synchronized playback and exportable edit notes tied to both file hashes.
