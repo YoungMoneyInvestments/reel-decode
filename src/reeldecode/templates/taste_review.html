@@ -16,7 +16,7 @@ h1,h2,p,figure{margin:0}h1{font-size:23px;letter-spacing:-.7px}h2{font-size:17px
 small,.dim,footer{font-size:13px;color:var(--dim)}
 code,output,.tag{font:13px ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .tag{color:var(--mint);font-size:11px;letter-spacing:1.7px}
-button,select,textarea,.file{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:#202328;padding:8px 12px;min-height:39px}
+button,select,textarea,input[type=number],.file{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:#202328;padding:8px 12px;min-height:39px}
 button,select,.file{cursor:pointer;touch-action:manipulation}
 button:hover,.file:hover{background:#333942}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
@@ -44,6 +44,10 @@ video{width:100%;height:clamp(235px,48vh,580px);display:block;object-fit:contain
 .tools select{min-width:0}
 #seek{display:block;width:100%;margin:2px 0 10px;height:30px;accent-color:var(--mint)}
 #play{min-width:82px}
+#points{display:flex;align-items:end;flex-wrap:wrap;gap:9px;margin-top:10px}
+#points label{flex:1;min-width:95px;font-size:13px;color:var(--dim)}
+#points input{display:block;width:100%;font-size:16px;color:var(--ink)}
+#points small{flex-basis:100%}
 #beats{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:9px}
 #beats button{padding:5px;min-width:0;font:13px ui-monospace,monospace}
 #beats span{font:12px system-ui,sans-serif;display:block;color:var(--dim)}
@@ -87,8 +91,14 @@ summary{cursor:pointer}details code{display:block;margin-top:5px}
 <button id="prev" aria-label="Previous frame">−1f</button>
 <button id="next" aria-label="Next frame">+1f</button>
 <select id="sound" aria-label="Audio"><option value="-1">Muted</option><option value="0">Hear reference</option><option value="1">Hear our cut</option></select>
-<select id="sync" aria-label="Alignment"><option value="clock">Same time</option><option value="share">Same progress</option></select>
+<select id="sync" aria-label="Alignment"><option value="clock">Same time</option><option value="share">Same progress</option><option value="offset">Match in-points</option></select>
 <select id="focus" aria-label="Frame stepping and cut markers"><option value="1">Step our cut</option><option value="0">Step reference</option></select>
+</div>
+<div id="points" hidden>
+<label>Reference (s)<input type="number" min="0" step="any" required id="in0"></label>
+<label>Our cut (s)<input type="number" min="0" step="any" required id="in1"></label>
+<button id="apply">Align</button>
+<small id="overlap" role="status"></small>
 </div>
 <hr>
 <div class="row"><h2>Matching beats</h2><select id="cuts" aria-label="Detected cuts"></select></div>
@@ -113,10 +123,14 @@ summary{cursor:pointer}details code{display:block;margin-top:5px}
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const {clips,beats}=JSON.parse($("data").textContent);
+const {clips,beats,in_points,preloaded,session}=JSON.parse($("data").textContent);
 const videos=[...document.querySelectorAll("video")];
 const longest=clips[0].duration>=clips[1].duration?0:1;
 const end=clips[longest].duration;
+let points=in_points??[0,0];
+const offset=()=>$("sync").value==="offset";
+const overlap=p=>Math.min(...clips.map((c,i)=>c.duration-p[i]));
+const limit=()=>offset()?overlap(points):end;
 const ratio=()=>$("sync").value==="share";
 const focusIndex=()=>Number($("focus").value);
 const fmt=s=>{
@@ -124,8 +138,8 @@ const fmt=s=>{
   return Math.floor(ms/60000)+":"+((ms%60000)/1000).toFixed(3).padStart(6,"0");
 };
 const bound=(t,max)=>Math.max(0,Math.min(t,max));
-const seconds=(i,t)=>bound(ratio()?t*clips[i].duration/end:t,clips[i].duration);
-const position=(i,s)=>ratio()?s*end/clips[i].duration:s;
+const seconds=(i,t)=>bound(offset()?points[i]+t:ratio()?t*clips[i].duration/end:t,clips[i].duration);
+const position=(i,s)=>offset()?s-points[i]:ratio()?s*end/clips[i].duration:s;
 const singleTime=(i,t)=>Math.min(seconds(i,t),clips[i].frames.at(-1));
 const times=t=>clips.map((_,i)=>singleTime(i,t));
 function frameAt(i,s){
@@ -141,7 +155,8 @@ const pairText=ts=>"Ref "+fmt(ts[0])+"  ·  Ours "+fmt(ts[1]);
 const button=(label,fn)=>{const b=document.createElement("button");b.textContent=label;b.onclick=fn;return b};
 let t=0,playing=false,generation=0,activeBeat=-1;
 let notes=[],editing=null,draft=null,dirty=false;
-const marks=()=>({alignment:$("sync").value,position:t,seconds:times(t),beat:activeBeat<0?null:beats[activeBeat][0]});
+const anchors=()=>offset()?{in_points:points}:{};
+const marks=()=>({...anchors(),alignment:$("sync").value,position:t,seconds:times(t),beat:activeBeat<0?null:beats[activeBeat][0]});
 const source=clips.map(({name,sha256,duration,bytes})=>({name,sha256,duration,bytes}));
 $("seek").max=end;
 if(source[0].sha256===source[1].sha256)$("warning").textContent="These files are byte-for-byte identical.";
@@ -166,16 +181,16 @@ videos.forEach((v,i)=>{
 });
 function draw(){
   $("seek").value=t;
-  $("time").textContent=ratio()?(100*t/end).toFixed(1)+"%":fmt(t)+" / "+fmt(end);
-  $("hint").textContent=ratio()?"Matched by length":"Hold last frame";
+  $("time").textContent=ratio()?(100*t/end).toFixed(1)+"%":fmt(t)+" / "+fmt(limit());
+  $("hint").textContent=offset()?"Overlap":ratio()?"Matched by length":"Hold last frame";
   videos.forEach((v,i)=>{
     const f=frameAt(i,singleTime(i,t));
     $("frame"+i).textContent="Frame "+(f+1)+" / "+clips[i].frames.length;
     if(i===focusIndex()){
-      $("prev").disabled=f===0;
-      $("next").disabled=f===clips[i].frames.length-1;
+      $("prev").disabled=f===0||(offset()&&f===frameAt(i,points[i]));
+      $("next").disabled=f===clips[i].frames.length-1||(offset()&&position(i,clips[i].frames[f+1])>=limit());
     }
-    $("clock"+i).textContent=fmt(singleTime(i,t))+(!ratio()&&t>=clips[i].duration?" · End":"");
+    $("clock"+i).textContent=fmt(singleTime(i,t))+((offset()?t>=limit():!ratio()&&t>=clips[i].duration)?" · End":"");
   });
   [...$("beats").children].forEach((el,i)=>el.setAttribute("aria-pressed",i===activeBeat));
   $("anchor").textContent=pairText(draft?.seconds??times(t));
@@ -188,18 +203,20 @@ function stop(){
 }
 function seek(value,beat=-1){
   stop();
-  t=bound(value,end);
+  t=bound(value,limit());
   activeBeat=beat;
   videos.forEach((v,i)=>{v.currentTime=singleTime(i,t)});
   draw();
 }
 function cutList(){
-  const c=clips[focusIndex()].cuts;
+  const i=focusIndex();
+  const c=clips[i].cuts.filter(s=>!offset()||(s>=points[i]&&s<points[i]+limit()));
   $("cuts").replaceChildren(new Option(c.length?"Jump to cut":"No cuts detected",""));
   c.forEach(s=>$("cuts").add(new Option(fmt(s),s)));
   $("cuts").disabled=!c.length;
 }
 function step(dir){
+  if($(dir>0?"next":"prev").disabled)return;
   const i=focusIndex(),frames=clips[i].frames,s=singleTime(i,t);
   const idx=bound(frameAt(i,s)+dir,frames.length-1);
   seek(position(i,frames[idx]));
@@ -210,10 +227,10 @@ function audio(){
   if(i>=0)videos[i].muted=false;
 }
 async function start(){
-  if(t>=end-.0001)seek(0);
+  if(t>=limit()-.0001)seek(0);
   const token=++generation;
   const audible=Number($("sound").value);
-  const master=ratio()&&audible>=0?audible:longest;
+  const master=(offset()||ratio())&&audible>=0?audible:longest;
   const slave=1-master;
   const speed=ratio()?clips[slave].duration/clips[master].duration:1;
   const follow=speed<.25||speed>4;
@@ -235,11 +252,16 @@ async function start(){
   function tick(){
     if(token!==generation)return;
     const leader=videos[master],other=videos[slave];
-    t=bound(position(master,leader.currentTime),end);
-    if(leader.ended||t>=end){seek(end);return}
+    t=bound(position(master,leader.currentTime),limit());
+    if(leader.ended||t>=limit()){seek(limit());return}
     const target=singleTime(slave,t);
     if(seconds(slave,t)>=clips[slave].duration&&!other.paused)other.pause();
-    if(!other.seeking&&Math.abs(other.currentTime-target)>(follow ? .017 : .075))other.currentTime=target;
+    const drift=target-other.currentTime;
+    // Repeated seeks can starve the decoder. Correct small drift on the muted player only.
+    if(offset()&&Math.abs(drift)<.15){
+      const rate=Math.abs(drift)<.006?1:1+Math.max(-.08,Math.min(.08,drift*5));
+      if(Math.abs(other.playbackRate-rate)>.004)other.playbackRate=rate;
+    }else if(!other.seeking&&Math.abs(drift)>(follow ? .017 : .075))other.currentTime=target;
     draw();
     requestAnimationFrame(tick);
   }
@@ -250,16 +272,27 @@ $("seek").oninput=e=>seek(Number(e.target.value));
 $("prev").onclick=()=>step(-1);
 $("next").onclick=()=>step(1);
 $("sound").onchange=()=>{const resume=playing;seek(t,activeBeat);audio();if(resume)start()};
-$("sync").onchange=()=>seek(t);
+$("sync").onchange=()=>align($("sync").value,points,0);
+$("apply").onclick=()=>{
+  const p=[0,1].map(i=>$("in"+i).valueAsNumber);
+  if(!validPoints(p)){
+    $("overlap").textContent="Choose a start within each video.";
+    return;
+  }
+  align("offset",p,0);
+};
+$("points").oninput=()=>{$("overlap").textContent="Press Align to apply the new start times."};
 $("focus").onchange=()=>{cutList();draw()};
 $("cuts").onchange=e=>{if(e.target.value!=="")seek(position(focusIndex(),Number(e.target.value)));e.target.value=""};
-beats.forEach(([label,a,b],i)=>{
+function beatTime(label,i,max){
+  return label.endsWith("%")?parseFloat(label)*max/100:Math.min(i,max);
+}
+beats.forEach(([label],i)=>{
   const share=label.endsWith("%");
   const el=button(share?label:i+"s",()=>{
-    $("sync").value=share?"share":"clock";
-    seek(share?parseFloat(label)*end/100:i,i);
+    if(!offset())$("sync").value=share?"share":"clock";
+    seek(beatTime(label,i,limit()),i);
   });
-  el.title=pairText([a,b]);
   const pair=document.createElement("canvas");
   pair.width=240;pair.height=112;
   pair.setAttribute("aria-hidden","true");
@@ -267,7 +300,30 @@ beats.forEach(([label,a,b],i)=>{
   $("beats").append(el);
 });
 // Decode thumbnails off the main players so jumping around never moves a playing cut.
-async function preview(i){
+let batch=0;
+function align(mode,p,value,beat=-1){
+  $("sync").value=mode;
+  points=p;
+  $("points").hidden=!offset();
+  points.forEach((s,i)=>$("in"+i).value=s);
+  $("overlap").textContent="Starts at "+pairText(points)+" · "+fmt(overlap(points))+" together";
+  $("seek").max=limit();
+  cutList();
+  seek(value,beat);
+  const token=++batch;
+  const samples=beats.map(([label,a,b],i)=>{
+    const sample=offset()?times(beatTime(label,i,limit())):[a,b];
+    const el=$("beats").children[i];
+    el.title=pairText(sample);
+    const canvas=el.querySelector("canvas");
+    canvas.getContext("2d").clearRect(0,0,240,112);
+    return sample;
+  });
+  Promise.all([preview(0,samples,token),preview(1,samples,token)]).catch(()=>{
+    if(token===batch)document.querySelectorAll("#beats canvas").forEach(c=>c.hidden=true);
+  });
+}
+async function preview(i,samples,token){
   const video=document.createElement("video");
   video.muted=true;video.playsInline=true;video.preload="auto";
   const wait=event=>new Promise((resolve,reject)=>{
@@ -280,18 +336,17 @@ async function preview(i){
   const scale=Math.min(118/video.videoWidth,112/video.videoHeight);
   const w=scale*video.videoWidth,h=scale*video.videoHeight;
   for(const [j,el] of [...$("beats").children].entries()){
-    if(j){
+    if(token!==batch)break;
+    if(samples[j][i]!==video.currentTime){
       const done=wait("seeked");
-      video.currentTime=beats[j][i+1];
+      video.currentTime=samples[j][i];
       await done;
     }
+    if(token!==batch)break;
     el.querySelector("canvas").getContext("2d").drawImage(video,120*i+(120-w)/2,(112-h)/2,w,h);
   }
   video.removeAttribute("src");video.load();
 }
-Promise.all([preview(0),preview(1)]).catch(()=>{
-  document.querySelectorAll("#beats canvas").forEach(c=>c.hidden=true);
-});
 document.onkeydown=e=>{
   if(e.target.closest("input,select,textarea,summary")||e.altKey||e.metaKey||e.ctrlKey)return;
   if(e.code==="Space"&&e.target.closest("button"))return;
@@ -303,23 +358,38 @@ document.onkeydown=e=>{
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&playing)seek(t)});
 
 // Store only saved notes in this tab. A downloaded file survives closing it.
-const key="taste.v1."+source.map(c=>c.sha256).join(".");
+const key="taste.v1."+source.map(c=>c.sha256).join(".")+(session?"."+session:"");
 const schema="reeldecode.review.v1";
 const actions=Array.from($("action").options,o=>o.value);
+const pair=x=>Array.isArray(x)&&x.length===2;
+const validPoints=p=>pair(p)&&p.every((s,i)=>Number.isFinite(s)&&s>=0&&s<clips[i].duration);
+const closeTime=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<=1e-7;
 function restore(data){
-  if(data.schema!==schema||data.reference?.sha256!==source[0].sha256||data.ours?.sha256!==source[1].sha256)
+  if(data?.schema!==schema||["reference","ours"].some((role,i)=>
+      Object.entries(source[i]).some(([k,v])=>data[role]?.[k]!==v)))
     throw Error("Those notes belong to a different pair of files.");
-  if(!Array.isArray(data.notes))throw Error("Missing notes.");
+  if(!Array.isArray(data.notes)||("in_points" in data&&!validPoints(data.in_points)))throw Error("Invalid notes or alignment.");
   return data.notes.map(n=>{
-    if(!n||!["clock","share"].includes(n.alignment)||!Number.isFinite(n.position)||n.position<0||n.position>end||
+    if(!n||!["offset","clock","share"].includes(n.alignment)||!Number.isFinite(n.position)||n.position<0||
        !actions.includes(n.action)||typeof n.text!=="string"||!n.text.trim()||n.text.length>3000||
-       (n.beat!==null&&!beats.some(b=>b[0]===n.beat)))throw Error("Invalid note or timecode.");
-    const seconds=clips.map(c=>Math.min(n.alignment==="clock"?n.position:n.position*c.duration/end,c.frames.at(-1)));
-    return {alignment:n.alignment,position:n.position,seconds,beat:n.beat,action:n.action,text:n.text};
+       !pair(n.seconds)||(n.alignment==="offset"?!validPoints(n.in_points):"in_points" in n))
+      throw Error("Invalid note or timecode.");
+    const p=n.in_points, max=p?overlap(p):end;
+    if(n.position>max)throw Error("Note outside the timeline.");
+    if(n.beat!=null){
+      const i=beats.findIndex(b=>b[0]===n.beat);
+      if(i<0||(!p&&(n.alignment==="share")!==n.beat.endsWith("%"))||!closeTime(n.position,beatTime(n.beat,i,max)))
+        throw Error("Beat does not match timecode.");
+    }
+    const seconds=clips.map((c,i)=>Math.min(p?p[i]+n.position:n.alignment==="share"?n.position*c.duration/end:n.position,c.frames.at(-1)));
+    if(["reference","ours"].some((role,i)=>!closeTime(n.seconds[i],seconds[i])||
+        !closeTime(n[role+"_seconds"],seconds[i])||n[role+"_frame"]!==frameAt(i,seconds[i])+1))
+      throw Error("Frame or timecode mismatch.");
+    return {...(p?{in_points:p}:{}),alignment:n.alignment,position:n.position,seconds,beat:n.beat??null,action:n.action,text:n.text};
   });
 }
 function packet(){
-  return {schema,reference:source[0],ours:source[1],notes:notes.map(n=>({
+  return {schema,...anchors(),reference:source[0],ours:source[1],notes:notes.map(n=>({
     ...n,reference_seconds:n.seconds[0],ours_seconds:n.seconds[1],
     reference_frame:frameAt(0,n.seconds[0])+1,ours_frame:frameAt(1,n.seconds[1])+1
   }))};
@@ -343,8 +413,7 @@ function list(){
     const el=button(n.action+" · "+n.text,()=>{
       if(!discard())return;
       editing=i;draft=n;
-      $("sync").value=n.alignment;
-      seek(n.position,beats.findIndex(b=>b[0]===n.beat));
+      align(n.alignment,n.in_points??points,n.position,beats.findIndex(b=>b[0]===n.beat));
       $("editor").textContent="Update note";
       $("action").value=n.action;
       $("note").value=n.text;
@@ -394,18 +463,25 @@ $("file").onchange=async e=>{
   if(!f)return;
   e.target.value="";
   try{
-    const loaded=restore(JSON.parse(await f.text()));
+    const data=JSON.parse(await f.text()),loaded=restore(data);
     if((notes.length||$("note").value.trim())&&!confirm("Replace the notes in this tab?"))return;
+    if(data.in_points)align("offset",data.in_points,0);
     notes=loaded;remember();
   }catch(err){$("status").textContent=err instanceof SyntaxError?"Invalid JSON.":err.message}
 };
 window.addEventListener("beforeunload",e=>{
   if(dirty||unsaved()){e.preventDefault();e.returnValue=true}
 });
+if(preloaded)notes=restore(preloaded);
+let initial=in_points;
 try{
   const raw=sessionStorage.getItem(key);
-  if(raw)notes=restore(JSON.parse(raw));
+  if(raw){
+    const saved=JSON.parse(raw);
+    notes=restore(saved);
+    initial??=saved.in_points;
+  }
 }catch{$("status").textContent="Could not load tab storage. Export to keep your notes."}
-cutList();list();draw();
+align(initial?"offset":"clock",initial??points,0);list();
 </script>
 </html>
