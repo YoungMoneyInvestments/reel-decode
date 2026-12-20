@@ -145,7 +145,7 @@ def _load_notes(path: Path, clips, beats) -> dict:
     return packet
 
 
-def _render(paths: list[Path], scene: float, points, auto: bool, notes: Path | None) -> str:
+def _render(paths: list[Path], scene: float, points, auto: bool, notes: Path | None, caption_band=None) -> str:
     html = files("reeldecode").joinpath("templates", "taste_review.html").read_text(encoding="utf-8")
     clips, audio = [], []
     for i, path in enumerate(paths):
@@ -172,6 +172,15 @@ def _render(paths: list[Path], scene: float, points, auto: bool, notes: Path | N
             raise ValueError("Set each in-point in seconds inside its video.")
         print(f"[taste] aligned at reference {points[0]:g}s and our cut {points[1]:g}s")
     payload = {"clips": clips, "beats": beats, "in_points": points, "preloaded": packet}
+    if caption_band is not None:
+        from .captions import band_limits, scan
+        if points is None:
+            raise ValueError("Align captions with --auto-align, saved in-points or --ref-in 0 for matching clocks.")
+        payload["caption_scan"] = scan(paths, clips, points, band_limits(caption_band))
+        for path, clip in zip(paths, clips):
+            if hashlib.sha256(path.read_bytes()).hexdigest() != clip["sha256"]:
+                raise ValueError(f"{path.name} changed during the caption scan. Finish rendering and retry.")
+        print(f"[taste] {len(payload['caption_scan']['edits'])} possible caption differences to check.")
     if packet:
         payload["session"] = hashlib.sha256(json.dumps(packet).encode()).hexdigest()
     data = json.dumps(payload, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
@@ -179,7 +188,7 @@ def _render(paths: list[Path], scene: float, points, auto: bool, notes: Path | N
 
 
 def cmd_review(refs: list[str], ours: str, out: Path, scene: float, *,
-               points=None, auto=False, notes: Path | None = None) -> int:
+               points=None, auto=False, notes: Path | None = None, caption_band: str | None = None) -> int:
     try:
         if len(refs) != 1 or not ours:
             raise ValueError("Give one local reference and --ours for a review.")
@@ -192,11 +201,11 @@ def cmd_review(refs: list[str], ours: str, out: Path, scene: float, *,
             raise ValueError("Choose a new .html path. Existing files are never replaced.")
         if auto and points is not None:
             raise ValueError("Use either --auto-align or explicit in-points.")
-        html = _render(paths, scene, points, auto, notes)
+        html = _render(paths, scene, points, auto, notes, caption_band)
         out.parent.mkdir(parents=True, exist_ok=True)
         with open(out, "x", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as stream:
             stream.write(html)
-    except (OSError, ValueError, subprocess.CalledProcessError, KeyError) as exc:
+    except (OSError, ValueError, subprocess.SubprocessError, KeyError) as exc:
         print(f"[taste] {exc}", file=sys.stderr)
         return 2
     print(f"[taste] private review embeds both original videos: {out}")

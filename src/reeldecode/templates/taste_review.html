@@ -44,6 +44,21 @@ video{width:100%;height:clamp(235px,48vh,580px);display:block;object-fit:contain
 .tools select{min-width:0}
 #seek{display:block;width:100%;margin:2px 0 10px;height:30px;accent-color:var(--mint)}
 #play{min-width:82px}
+#jump{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+#jump:empty{display:none}
+#jump button{min-height:36px;padding:5px 10px;font-size:14px}
+#summary{display:none;overflow-wrap:anywhere}
+#summary button{flex:none;align-self:center}
+@media(max-width:1050px){#jump button{min-height:44px}#summary{display:flex;gap:8px;align-items:start;margin:10px 0}
+ #summary p{max-height:12em;overflow:auto;font-size:14px}}
+#caption-list{display:grid;gap:8px;margin-top:10px;max-height:18rem;overflow:auto}
+#caption-list div{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#caption-list button{text-align:left;overflow-wrap:anywhere;min-width:0}
+#caption-list button:first-child{flex:1 1 260px}
+#caption-list code{display:block;font-size:12px;color:var(--dim);white-space:normal}
+#caption-list b{font-weight:600;color:var(--blue)}
+#caption-list b:last-child{color:var(--mint)}
+#caption-info{margin-top:6px}
 #points{display:flex;align-items:end;flex-wrap:wrap;gap:9px;margin-top:10px}
 #points label{flex:1;min-width:95px;font-size:13px;color:var(--dim)}
 #points input{display:block;width:100%;font-size:16px;color:var(--ink)}
@@ -84,6 +99,7 @@ summary{cursor:pointer}details code{display:block;margin-top:5px}
 <figure><figcaption><div class="row"><b>Our cut</b><output id="clock1"></output></div><small id="name1"></small><code class="frame" id="frame1"></code></figcaption><video muted playsinline preload="auto" aria-label="Our cut" src="data:video/mp4;base64,__MEDIA_1__"></video><button class="expand">Enlarge</button></figure>
 </div>
 <div class="controls">
+<div id="summary" hidden><p></p><button id="write">Edit note</button></div>
 <div class="row"><output id="time"></output><small id="hint"></small></div>
 <input type="range" id="seek" min="0" value="0" step="any" aria-label="Scrub both cuts">
 <div class="tools">
@@ -94,12 +110,20 @@ summary{cursor:pointer}details code{display:block;margin-top:5px}
 <select id="sync" aria-label="Alignment"><option value="clock">Same time</option><option value="share">Same progress</option><option value="offset">Match in-points</option></select>
 <select id="focus" aria-label="Frame stepping and cut markers"><option value="1">Step our cut</option><option value="0">Step reference</option></select>
 </div>
+<div id="jump"></div>
 <div id="points" hidden>
 <label>Reference (s)<input type="number" min="0" step="any" required id="in0"></label>
 <label>Our cut (s)<input type="number" min="0" step="any" required id="in1"></label>
 <button id="apply">Align</button>
 <small id="overlap" role="status"></small>
 </div>
+<section id="caption-panel" hidden aria-labelledby="caption-title">
+<hr>
+<h2 id="caption-title">Check the captions</h2>
+<p id="caption-info" class="dim"></p>
+<div id="caption-list"></div>
+<small id="coverage"></small>
+</section>
 <hr>
 <div class="row"><h2>Matching beats</h2><select id="cuts" aria-label="Detected cuts"></select></div>
 <div id="beats"></div>
@@ -123,7 +147,7 @@ summary{cursor:pointer}details code{display:block;margin-top:5px}
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const {clips,beats,in_points,preloaded,session}=JSON.parse($("data").textContent);
+const {clips,beats,in_points,preloaded,session,caption_scan}=JSON.parse($("data").textContent);
 const videos=[...document.querySelectorAll("video")];
 const longest=clips[0].duration>=clips[1].duration?0:1;
 const end=clips[longest].duration;
@@ -226,7 +250,7 @@ function audio(){
   const i=Number($("sound").value);
   if(i>=0)videos[i].muted=false;
 }
-async function start(){
+async function start(snippet=null){
   if(t>=limit()-.0001)seek(0);
   const token=++generation;
   const audible=Number($("sound").value);
@@ -253,6 +277,7 @@ async function start(){
     if(token!==generation)return;
     const leader=videos[master],other=videos[slave];
     t=bound(position(master,leader.currentTime),limit());
+    if(snippet&&(leader.ended||t>=snippet.end)){seek(snippet.at);return}
     if(leader.ended||t>=limit()){seek(limit());return}
     const target=singleTime(slave,t);
     if(seconds(slave,t)>=clips[slave].duration&&!other.paused)other.pause();
@@ -395,6 +420,7 @@ function packet(){
   }))};
 }
 function reset(){
+  $("summary").hidden=true;
   draft=null;editing=null;
   $("note").value="";
   $("action").selectedIndex=0;
@@ -406,6 +432,15 @@ const unsaved=()=>editing===null?Boolean($("note").value.trim()):
   notes[editing].text!==$("note").value||notes[editing].action!==$("action").value;
 const discard=()=>!unsaved()||confirm("Discard the open note?");
 function list(){
+  $("jump").replaceChildren();
+  if(caption_scan)$("jump").append(button("Captions ("+caption_scan.edits.length+")",()=>{
+    $("caption-panel").scrollIntoView({block:"center"});
+    $("caption-list").querySelector("button")?.focus({preventScroll:true});
+  }));
+  if(notes.length)$("jump").append(button("Notes ("+notes.length+")",()=>{
+    $("count").scrollIntoView({block:"start"});
+    $("notes").querySelector("button")?.focus();
+  }));
   $("count").textContent="Notes ("+notes.length+")";
   $("notes").replaceChildren();
   if(!notes.length)$("notes").textContent="Pause at a beat to leave an edit for the next cut.";
@@ -418,6 +453,10 @@ function list(){
       $("action").value=n.action;
       $("note").value=n.text;
       $("remove").hidden=false;
+      $("summary").hidden=false;
+      $("summary").querySelector("p").textContent=n.action+" · "+n.text;
+      $("summary").querySelector("p").scrollTop=0;
+      showPair();
     });
     const code=document.createElement("code");
     code.textContent=pairText(n.seconds);
@@ -472,6 +511,52 @@ $("file").onchange=async e=>{
 window.addEventListener("beforeunload",e=>{
   if(dirty||unsaved()){e.preventDefault();e.returnValue=true}
 });
+// The stored scan belongs to its original alignment, even if the editor has
+// since moved an in-point. A short listen ends on the sampled picture.
+$("write").onclick=()=>{$("note").focus();$("editor").scrollIntoView({block:"start"})};
+function showPair(){
+  const showBoth=document.querySelector(".pair.solo figure:not([hidden]) .expand");
+  if(showBoth)showBoth.click();
+  document.querySelector(".pair").scrollIntoView({block:"nearest"});
+}
+function openCaption(at,sourceIndex){
+  if(!discard())return;
+  reset();
+  const listen=sourceIndex!==undefined;
+  align("offset",caption_scan.points,listen?Math.max(0,at-1):at);
+  showPair();
+  if(listen){
+    $("sound").value=sourceIndex;
+    start({end:Math.min(limit(),at+1.1),at});
+  }
+}
+if(caption_scan){
+  const {edits,points:p,band,sample_count:total,readable}=caption_scan;
+  $("caption-panel").hidden=false;
+  $("caption-info").textContent="Select a change to see both frames. Listen to check the wording. Text recognition can miss short captions or misread names.";
+  $("coverage").textContent="Text found in "+readable[0]+"/"+total+" reference samples and "+readable[1]+"/"+total+
+    " from our cut. Scanned "+band[0]+"–"+band[1]+"% down the picture, four times a second.";
+  if(!edits.length)$("caption-info").textContent="No wording differences detected in the samples. Text recognition can miss short captions or misread names.";
+  for(const {words,position:at,together,other} of edits){
+    const row=document.createElement("div");
+    const jump=button("",()=>openCaption(at));
+    const clock=document.createElement("code");
+    clock.textContent=pairText(p.map(x=>x+at))+(together?"":" · Check timing");
+    jump.append(clock);
+    words.forEach((word,i)=>{
+      const part=document.createElement("b");
+      part.textContent=word||"No match";
+      if(i)jump.append(" → ");
+      jump.append(part);
+    });
+    row.append(jump);
+    if(other!==null)row.append(button("Other moment",()=>openCaption(other)));
+    clips.forEach(({audio},i)=>{
+      if(audio)row.append(button(i?"Hear our cut":"Hear reference",()=>openCaption(i?(other??at):at,i)));
+    });
+    $("caption-list").append(row);
+  }
+}
 if(preloaded)notes=restore(preloaded);
 let initial=in_points;
 try{
