@@ -64,6 +64,20 @@ reeldecode taste reference.mp4 --ours draft.mp4 --review handoff.html --notes sa
 - **Export notes** saves each aligned note with its own `in_points` pair (reference first) and `position` in seconds from that shared start. Click a note to restore the pair. The exported file also records the current pair when alignment is active.
 - **Preload** with `--notes` to embed a saved JSON in a fresh private review. Original clock and percentage notes still work. File names, sizes, durations, hashes, beats, times and frame numbers must match. These checks cannot authenticate who wrote the notes. The HTML includes both videos and the note text.
 
+### Checking burned-in captions
+
+When two cuts use the same speech, you can check light English captions against each other. Use the top and bottom of the caption area as whole percentages down the screen. For example, if the text appears halfway down the picture, try this command.
+
+```bash
+reeldecode taste original.mp4 --ours edit.mp4 --auto-align --caption-band 45:65 --review captions.html
+```
+
+For matching clocks, replace `--auto-align` with `--ref-in 0`. You can also supply manual in-points or use a `--notes` file containing the shared start times.
+
+Open **Captions**. Select a wording change to jump to the two pictures. **Hear reference** and **Hear our cut** each play about two seconds around that moment and return to the still frame. If the words appear at different times, **Other moment** jumps to the second reading. Leave an edit note only after checking the pictures and audio. Selecting a saved note on a phone takes you back to both pictures with the note alongside them.
+
+This option uses local FFmpeg and Tesseract with English data. It reads bright text four times per second in the overlapping region and looks for repeated readings. It compares words across line breaks and can miss punctuation, spacing, short captions, dark text, or words hidden by a busy picture. Graphics may be read as speech. Missing or different words are prompts to check, never an automatic correction or publication decision. No images or audio leave the machine.
+
 ### Using the taste book
 
 By hand, in any editor: treat it as a checklist ("cut about every 2.9 s", "no shot over 8 s") and check your timeline against it.

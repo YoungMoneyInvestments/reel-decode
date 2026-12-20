@@ -145,9 +145,9 @@ def c_taste(a) -> int:
     if a.review is not None:
         from .review import cmd_review
         return cmd_review(a.videos, a.ours, Path(a.review), a.scene,
-                          points=points, auto=a.auto_align, notes=a.notes)
-    if points is not None or a.auto_align or a.notes:
-        print("[taste] In-points, --auto-align and --notes require --review.", file=sys.stderr)
+                          points=points, auto=a.auto_align, notes=a.notes, caption_band=a.caption_band)
+    if points is not None or a.auto_align or a.notes or a.caption_band is not None:
+        print("[taste] In-points, --auto-align, --notes and --caption-band require --review.", file=sys.stderr)
         return 2
     from .taste import cmd_taste
     cfg = _cfg(a)
@@ -317,6 +317,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--ref-in", type=float, metavar="SEC", help="reference start for aligned --review playback")
     p.add_argument("--ours-in", type=float, metavar="SEC", help="draft start for aligned --review playback")
     p.add_argument("--auto-align", action="store_true", help="align --review from matching local audio (needs NumPy)")
+    p.add_argument("--caption-band", metavar="TOP:BOTTOM",
+                   help="compare light subtitles in an aligned review by screen percentage, e.g. 45:65 (local Tesseract)")
     p.add_argument("--notes", type=Path, metavar="FILE.json", help="preload matching edit notes into --review")
     p.set_defaults(fn=c_taste)
 

@@ -5,6 +5,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 ## [Unreleased]
 
 ### Added
+- Check caption wording across aligned cuts with local `--caption-band TOP:BOTTOM`. Jump to a difference, hear either recording and return to the matched pictures.
 - Match trimmed takes in offline reviews with `--ref-in`, `--ours-in` or local audio `--auto-align`. Use `--notes` to carry checked edit notes and their source times into a new review.
 - `reeldecode taste reference.mp4 --ours draft.mp4 --review review.html` compares two local videos offline, with synchronized playback and exportable edit notes tied to both file hashes.
 - `reeldecode taste --scene` sets the cut threshold (default 0.3). With `--ours`, gap notes describe your cut instead of instructing, and a video under 1 cut per 10 s gets a warning that split-screen or layered panel changes may be missed.
